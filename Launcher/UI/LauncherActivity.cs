@@ -62,6 +62,7 @@ public class LauncherActivity : AppCompatActivity
 
         //run utils scripts
         ProcessAdbExtras();
+        Launcher.Update.UpdatePrompt.ShowIfAvailable(this);
         GameApkImporter.Imported += OnGameApkImported;
         GameApkImporter.HandleIncomingIntent(this, Intent);
 

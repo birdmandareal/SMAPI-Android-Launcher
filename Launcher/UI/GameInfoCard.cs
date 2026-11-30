@@ -3,7 +3,7 @@ using Android.Graphics.Drawables;
 using Android.Util;
 using Android.Views;
 using Android.Widget;
-using Octokit;
+using Launcher.Update;
 using System;
 using Xamarin.Essentials;
 
@@ -11,10 +11,6 @@ namespace Launcher.UI;
 
 public class GameInfoCard : InfoCard
 {
-    const string Owner = "birdmandareal"; // fork: launcher updates come from the fork's releases
-    const string Repo = "SMAPI-Android-Launcher";
-    const string ReleasesUrl = "https://github.com/" + Owner + "/" + Repo + "/releases/latest";
-
     enum UpdateState { Idle, Checking, CanUpdate, Latest }
 
     readonly TextView _newVersionBadge;
@@ -90,9 +86,6 @@ public class GameInfoCard : InfoCard
         }
     }
 
-    static Version CurrentVersion =>
-        Version.TryParse(AppInfo.VersionString, out var version) ? version : new Version(0, 0, 0);
-
     async void OnClickCheck(object sender, EventArgs e)
     {
         if (_state == UpdateState.CanUpdate)
@@ -108,25 +101,18 @@ public class GameInfoCard : InfoCard
         SetState(UpdateState.Checking);
         try
         {
-            var github = new GitHubClient(new ProductHeaderValue("SMAPI-Android-Launcher"));
-            var release = await github.Repository.Release.GetLatest(Owner, Repo);
-            var latest = SMAPIInstaller.ParseVersion(release.TagName);
-            if (latest == null)
+            // shared with the startup update popup; a manual tap asks GitHub again
+            var release = await LauncherUpdateChecker.GetLatestAsync(refresh: manual);
+            if (release == null)
             {
-                SetState(UpdateState.Idle);
-                if (manual)
-                    Toast.MakeText(Context, "Failed to check update", ToastLength.Short)?.Show();
+                // no releases published yet: nothing newer to offer
+                _latestVersion.Text = "-";
+                SetState(UpdateState.Latest);
                 return;
             }
 
-            _latestVersion.Text = latest.ToString();
-            SetState(latest > CurrentVersion ? UpdateState.CanUpdate : UpdateState.Latest);
-        }
-        catch (NotFoundException)
-        {
-            // repo has no releases yet: nothing newer to offer
-            _latestVersion.Text = "-";
-            SetState(UpdateState.Latest);
+            _latestVersion.Text = release.Version.ToString();
+            SetState(release.IsNewerThanInstalled ? UpdateState.CanUpdate : UpdateState.Latest);
         }
         catch (Exception ex)
         {
@@ -137,17 +123,7 @@ public class GameInfoCard : InfoCard
         }
     }
 
-    void OpenReleasePage()
-    {
-        try
-        {
-            Context.StartActivity(new Intent(Intent.ActionView, Android.Net.Uri.Parse(ReleasesUrl)));
-        }
-        catch (Exception)
-        {
-            Toast.MakeText(Context, "No app can open this link", ToastLength.Short)?.Show();
-        }
-    }
+    void OpenReleasePage() => UpdatePrompt.Open(Context, LauncherUpdateChecker.ReleasesUrl);
 
     void SetState(UpdateState state)
     {
