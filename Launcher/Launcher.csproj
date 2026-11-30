@@ -6,7 +6,7 @@
 		<!-- ชื่อ assembly ต้องคงเป็น SMAPIGameLoader: เปลี่ยนเป็นชื่ออื่น (เช่น Launcher) แล้วแอป abort ตอน start
 		     ด้วย "Encountered infinite recursion while looking up resource 'IO_FileName_Name' in System.Private.CoreLib" -->
 		<AssemblyName>SMAPIGameLoader</AssemblyName>
-		<ApplicationId>com.companyname.SMAPIGameLoader</ApplicationId>
+		<ApplicationId>abc.smapi.gameloader.birdy</ApplicationId>
 		<SupportedOSPlatformVersion>28.0</SupportedOSPlatformVersion>
 		<!-- arm64 only (ข้อกำหนดโปรเจกต์): ไม่มี x86_64 ใน Release APK -->
 		<RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
@@ -15,7 +15,7 @@
 		<Version></Version>
 
 		<!-- Versions -->
-		<ApplicationDisplayVersion>2.2.0</ApplicationDisplayVersion>
+		<ApplicationDisplayVersion>2.2.0.1</ApplicationDisplayVersion>
 		<ApplicationVersion>$([System.DateTimeOffset]::Now.ToUnixTimeSeconds())</ApplicationVersion>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 

@@ -102,7 +102,7 @@ if errorlevel 1 (
 if not defined DO_INSTALL exit /b 0
 
 :do_install
-set "APK=%ROOT%Launcher\bin\%CONFIG%\net9.0-android\abc.smapi.gameloader-Signed.apk"
+set "APK=%ROOT%Launcher\bin\%CONFIG%\net9.0-android\abc.smapi.gameloader.birdy-Signed.apk"
 if not exist "%APK%" (
     echo [tools] APK not found: "%APK%"
     echo [tools] run: tools.cmd build %TARGET%
@@ -122,10 +122,10 @@ echo [tools] done
 exit /b 0
 
 :do_run
-echo [tools] launch abc.smapi.gameloader
-call "%ADB%" shell am force-stop abc.smapi.gameloader
+echo [tools] launch abc.smapi.gameloader.birdy
+call "%ADB%" shell am force-stop abc.smapi.gameloader.birdy
 rem monkey resolves the MAIN/LAUNCHER activity itself, so the crc64 class name never goes stale
-call "%ADB%" shell monkey -p abc.smapi.gameloader -c android.intent.category.LAUNCHER 1 >nul 2>&1
+call "%ADB%" shell monkey -p abc.smapi.gameloader.birdy -c android.intent.category.LAUNCHER 1 >nul 2>&1
 if errorlevel 1 (
     echo [tools] launch failed
     exit /b 1

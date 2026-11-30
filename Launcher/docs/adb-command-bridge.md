@@ -17,11 +17,11 @@ wrapped in `#if DEBUG`, and the `Dev` configuration defines `DEBUG`
    Equivalently:
    ```bash
    .\build-dev.cmd
-   adb install -r Launcher/bin/Dev/net9.0-android/abc.smapi.gameloader-Signed.apk
+   adb install -r Launcher/bin/Dev/net9.0-android/abc.smapi.gameloader.birdy-Signed.apk
    ```
 2. Launch the launcher and leave it in the foreground:
    ```bash
-   adb shell monkey -p abc.smapi.gameloader -c android.intent.category.LAUNCHER 1
+   adb shell monkey -p abc.smapi.gameloader.birdy -c android.intent.category.LAUNCHER 1
    ```
    or simply open the app on the device.
 3. The receiver is registered **dynamically** in `LauncherActivity.OnCreate`, so the activity must
@@ -32,10 +32,10 @@ Check that the launcher is the foreground activity:
 
 ```bash
 adb shell dumpsys activity activities | grep -i ResumedActivity
-# ResumedActivity: ActivityRecord{... abc.smapi.gameloader/crc640f75fcde2a3a3751.LauncherActivity}
+# ResumedActivity: ActivityRecord{... abc.smapi.gameloader.birdy/crc640f75fcde2a3a3751.LauncherActivity}
 ```
 
-The real package name is `abc.smapi.gameloader` (from `AndroidManifest.xml`), not the stale
+The real package name is `abc.smapi.gameloader.birdy` (from `AndroidManifest.xml`), not the stale
 `ApplicationId` in the `.csproj`.
 
 ## Commands
@@ -47,7 +47,7 @@ The real package name is `abc.smapi.gameloader` (from `AndroidManifest.xml`), no
 | Go to Log | `adb shell am broadcast -a app.mcp.CMD --es cmd MCP_GoLogPage` | `"log"` |
 | Go to Contact | `adb shell am broadcast -a app.mcp.CMD --es cmd MCP_GoToContact` | `"contact"` |
 | Get current page | `adb shell am broadcast -a app.mcp.CMD --es cmd MCP_GetState` | `"home"`, `"mods"`, `"log"`, `"contact"`, `"settings"` or `"mod-config"` |
-| Open a JSON file in the config editor by absolute path (`--es arg <path>`) | `adb shell am broadcast -a app.mcp.CMD --es cmd MCP_OpenConfigFile --es arg /storage/emulated/0/Android/data/abc.smapi.gameloader/files/Mods/<Mod>/config.json` | `"mod-config"` |
+| Open a JSON file in the config editor by absolute path (`--es arg <path>`) | `adb shell am broadcast -a app.mcp.CMD --es cmd MCP_OpenConfigFile --es arg /storage/emulated/0/Android/data/abc.smapi.gameloader.birdy/files/Mods/<Mod>/config.json` | `"mod-config"` |
 | Start the game (same as Play Game) | `adb shell am broadcast -a app.mcp.CMD --es cmd MCP_PlayGame` | `"starting_game"` |
 | Unknown command | `adb shell am broadcast -a app.mcp.CMD --es cmd MCP_Whatever` | `"error:unknown_cmd"` |
 
@@ -80,7 +80,7 @@ Broadcast completed: result=0, data="mods"
 # Git Bash on Windows mangles /storage/... paths — disable conversion first
 MSYS_NO_PATHCONV=1 adb shell am broadcast -a app.mcp.CMD \
   --es cmd MCP_OpenConfigFile \
-  --es arg "/storage/emulated/0/Android/data/abc.smapi.gameloader/files/Mods/Virtual Keyboard/config.json"
+  --es arg "/storage/emulated/0/Android/data/abc.smapi.gameloader.birdy/files/Mods/Virtual Keyboard/config.json"
 ```
 
 ```text
@@ -89,7 +89,7 @@ Broadcast completed: result=0, data="mod-config"
 ```
 
 The path must be an absolute path on the device and readable by the app (mod folders under
-`/storage/emulated/0/Android/data/abc.smapi.gameloader/files/Mods/` are). The editor opens directly
+`/storage/emulated/0/Android/data/abc.smapi.gameloader.birdy/files/Mods/` are). The editor opens directly
 on the form view (Raw is still available in the header); Back/Discard returns to the Mods tab because
 there is no file list to go back to. The UI is built on the main thread, so take a screenshot after
 the broadcast to confirm the page rendered.

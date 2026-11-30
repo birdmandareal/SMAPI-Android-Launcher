@@ -29,7 +29,7 @@ if /i "%TARGET%"=="dev" (
     exit /b 1
 )
 
-set "APK=%ROOT%Launcher\bin\%CONFIG%\net9.0-android\abc.smapi.gameloader-Signed.apk"
+set "APK=%ROOT%Launcher\bin\%CONFIG%\net9.0-android\abc.smapi.gameloader.birdy-Signed.apk"
 if not exist "%APK%" (
     echo [artifact] APK not found: "%APK%"
     exit /b 1

@@ -15,9 +15,9 @@
 
 - Device: เรียก `mobile_list_available_devices` ก่อน; ได้ `id` มาแล้วส่งเป็น `device`
   ให้ทุก tool call (ถ้ามีเครื่องเดียว mobile-mcp ก็ยังต้องส่ง `device` ทุกครั้ง)
-- Package name จริงของแอป: **`abc.smapi.gameloader`**
+- Package name จริงของแอป: **`abc.smapi.gameloader.birdy`**
   (มาจาก `Launcher/AndroidManifest.xml` — ไม่ใช่ `ApplicationId` ใน csproj)
-- APK output: `Launcher/bin/<Config>/net9.0-android/abc.smapi.gameloader-Signed.apk`
+- APK output: `Launcher/bin/<Config>/net9.0-android/abc.smapi.gameloader.birdy-Signed.apk`
 - `mobile-mcp` ตั้งค่าไว้ที่ระดับ user (ไม่ต้องตั้งใน `.zcode/config.json` ของ repo)
   ไม่มี `start_session` แล้ว — tool เรียก ADB ให้เองทุกครั้ง
 - คำสั่งที่ mobile-mcp ไม่มีให้ (เช่น `ui_dump` แบบดิบ, `adb pull`, `logcat` ที่ต้องการ format เฉพาะ)
@@ -47,7 +47,7 @@ dotnet build Launcher/Launcher.csproj -c "Dev" `
   -p:JavaSdkDirectory="C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot"
 ```
 
-- ผลลัพธ์: `Launcher/bin/Dev/net9.0-android/abc.smapi.gameloader-Signed.apk` (~36 MB)
+- ผลลัพธ์: `Launcher/bin/Dev/net9.0-android/abc.smapi.gameloader.birdy-Signed.apk` (~36 MB)
 - เวลาที่วัดได้บนเครื่องนี้: full build ~51 s, build หลังแก้ไฟล์ 1 ไฟล์ ~17 s
   (Dev ตั้ง `AndroidEnableAssemblyCompression=False` เพื่อลดเวลาซิป APK — APK size เท่าเดิม อย่าเปิดกลับ)
 - รองรับ **arm64 เท่านั้น** (ตรงกับข้อจำกัดของโปรเจกต์) — เครื่องทดสอบต้องเป็น arm64
@@ -75,12 +75,12 @@ dotnet build Launcher/Launcher.csproj -c Release `
 
 ## 4. Deploy ผ่าน mobile-mcp
 
-1. `mobile_install_app` โดยส่ง `path` เป็น absolute path ของ `abc.smapi.gameloader-Signed.apk`
+1. `mobile_install_app` โดยส่ง `path` เป็น absolute path ของ `abc.smapi.gameloader.birdy-Signed.apk`
 2. `mobile_terminate_app` เพื่อ force-stop แอปเดิมก่อน launch
-3. `mobile_launch_app` โดยส่ง `packageName` = `abc.smapi.gameloader`
+3. `mobile_launch_app` โดยส่ง `packageName` = `abc.smapi.gameloader.birdy`
 4. `mobile_get_foreground_app` เพื่อยืนยันว่า foreground คือแอปเรา
 
-Fallback เมื่อ MCP ใช้งานไม่ได้: `adb install -r <apk>`, `adb shell am force-stop abc.smapi.gameloader`
+Fallback เมื่อ MCP ใช้งานไม่ได้: `adb install -r <apk>`, `adb shell am force-stop abc.smapi.gameloader.birdy`
 แต่ให้ใช้ MCP เป็นหลัก
 
 ## 5. ตรวจ UI ด้วย mobile-mcp
@@ -97,12 +97,12 @@ Fallback เมื่อ MCP ใช้งานไม่ได้: `adb install 
 6. `mobile_get_foreground_app` — ตรวจว่าไม่หลุด activity/แอป
 7. `mobile_start_screen_recording` / `mobile_stop_screen_recording` — สำหรับ flow ที่ต้องดูต่อเนื่อง
 8. `mobile_get_device_logs` — ดู logcat แบบ filter เช่น
-   - `filter: ["process=abc.smapi.gameloader"]`
+   - `filter: ["process=abc.smapi.gameloader.birdy"]`
    - `filter: ["tag=AndroidRuntime", "level=Error"]`
    - เก็บเยอะให้ใช้ `saveTo` เป็นไฟล์แล้วอ่านทีหลัง
 9. `mobile_batch_commands` — รวบหลาย step (tap → type → tap) ใน call เดียวเมื่อ flow ชัดแล้ว
 10. `adb pull` (นอก mobile-mcp) — ดึง log/ไฟล์จาก
-    `/storage/emulated/0/Android/data/abc.smapi.gameloader/files/`
+    `/storage/emulated/0/Android/data/abc.smapi.gameloader.birdy/files/`
 
 หลักการ:
 

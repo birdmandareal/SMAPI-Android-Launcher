@@ -90,7 +90,10 @@ internal sealed class ContactPage : LinearLayout
         {
             (Resource.Drawable.ic_contact_discord, "SMAPI Thailand & Global", "discord.gg/cHPWYe2RYb",
                 "https://discord.gg/cHPWYe2RYb"),
-            (GithubIcon, "GitHub SMAPI Launcher",
+            (GithubIcon, "GitHub SMAPI Launcher (this fork)",
+                "github.com/birdmandareal/SMAPI-Android-Launcher",
+                "https://github.com/birdmandareal/SMAPI-Android-Launcher"),
+            (GithubIcon, "GitHub SMAPI Launcher (original)",
                 "github.com/NRTnarathip/SMAPI-Android-Launcher",
                 "https://github.com/NRTnarathip/SMAPI-Android-Launcher"),
             (GithubIcon, "GitHub SMAPI Zip",
