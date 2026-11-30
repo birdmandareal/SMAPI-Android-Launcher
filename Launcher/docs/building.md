@@ -153,6 +153,37 @@ tools.cmd release          :: build Release, then install it
 Extra arguments are forwarded to `dotnet build` (for example `tools.cmd build dev -v:n`).
 Set `ANDROID_SERIAL` when more than one device is attached.
 
+### Linux helper script
+
+`tools.sh` is the Linux counterpart. It finds `dotnet` (`$DOTNET`, `~/.dotnet9`, `~/.dotnet`, `PATH`),
+the Android SDK (`$ANDROID_HOME`, `$ANDROID_SDK_ROOT`, `~/.android-sdk`, `~/Android/Sdk`), the JDK
+(`$JAVA_HOME` or `java` on `PATH`) and `adb`:
+
+```bash
+./tools.sh doctor          # show what was detected, including the runtime check below
+./tools.sh setup-runtime   # copy the custom libmonosgen-2.0.so into the SDK pack (keeps a .stock.bak)
+./tools.sh build dev       # Dev build
+./tools.sh dev             # Dev build + install + launch
+./tools.sh release         # Release build + install + launch
+```
+
+`build` refuses to run while the SDK pack still has the stock `libmonosgen-2.0.so`, because the
+resulting APK would launch the game but SMAPI would fail with a `FieldAccessException`
+while applying its Harmony patches (see section 2).
+
+### NixOS notes
+
+Prebuilt binaries from Microsoft and Google won't run on NixOS without `nix-ld`. One working setup:
+
+- **.NET:** copy the nixpkgs SDK to a writable folder, then install the workload into it:
+  `cp -rL $(nix build --print-out-paths nixpkgs#dotnet-sdk_9)/share/dotnet ~/.dotnet9 && chmod -R u+w ~/.dotnet9`,
+  then `DOTNET_ROOT=~/.dotnet9 ~/.dotnet9/dotnet workload install android`.
+- **Native tools:** patch the workload pack's native tools (`tools/Linux/aapt2`, `tools/Linux/binutils/{bin,lib}`)
+  with `patchelf` (glibc interpreter, plus an rpath with glibc, zlib, libstdc++ and `$ORIGIN`).
+- **Android SDK:** take `platforms/android-35` from `androidenv.composeAndroidPackages`, add Google's
+  `build-tools` 35.0.0 zip, and patch its binaries the same way.
+- **JDK:** `nix shell nixpkgs#jdk17 --command ./tools.sh dev`.
+
 ### Dev build behavior
 
 A Dev APK runs the game normally: *Play Game* clones the game files, applies the Harmony patches and
@@ -174,7 +205,7 @@ Measured on this machine: full Dev build ~51 s, incremental Dev build after edit
 The signed APK will be at:
 
 ```
-Launcher/bin/Release/net9.0-android/abc.smapi.gameloader-Signed.apk
+Launcher/bin/Release/net9.0-android/abc.smapi.gameloader.birdy-Signed.apk
 ```
 
 (`Dev` builds land in `Launcher/bin/Dev/net9.0-android/` instead.)
@@ -182,7 +213,7 @@ Launcher/bin/Release/net9.0-android/abc.smapi.gameloader-Signed.apk
 ## 6. Install on Device
 
 ```bash
-adb install -r Launcher/bin/Release/net9.0-android/abc.smapi.gameloader-Signed.apk
+adb install -r Launcher/bin/Release/net9.0-android/abc.smapi.gameloader.birdy-Signed.apk
 ```
 
 Or, on Windows, `tools.cmd install release` (or `tools.cmd release` to build and install in one step).
@@ -190,8 +221,8 @@ Or, on Windows, `tools.cmd install release` (or `tools.cmd release` to build and
 If upgrading over an existing install and the signing key differs:
 
 ```bash
-adb uninstall abc.smapi.gameloader
-adb install Launcher/bin/Release/net9.0-android/abc.smapi.gameloader-Signed.apk
+adb uninstall abc.smapi.gameloader.birdy
+adb install Launcher/bin/Release/net9.0-android/abc.smapi.gameloader.birdy-Signed.apk
 ```
 
 Note: uninstalling removes any installed SMAPI zip and mods from the app's data directory.
