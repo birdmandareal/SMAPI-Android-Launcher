@@ -27,6 +27,8 @@ internal static class GameCloner
         //for detect should Cloner again
         public int LastLauncherBuildCode { get; set; } = 0;
         public string LastGameVersionString { get; set; } = "0.0.0.0";
+        //which APK file(s) were cloned (store install vs custom APK, paths, sizes)
+        public string LastGameApkSignature { get; set; } = "";
 
         public void SaveToFile()
         {
@@ -38,6 +40,7 @@ internal static class GameCloner
         {
             this.LastLauncherBuildCode = ApkTool.LauncherBuildCode;
             this.LastGameVersionString = GameApkTool.CurrentGameVersion.ToString();
+            this.LastGameApkSignature = GameApkTool.ApkSignature;
         }
         public bool IsNeedToCloneGame()
         {
@@ -48,6 +51,10 @@ internal static class GameCloner
 
             //check if has new update game
             if (GameApkTool.CurrentGameVersion != new Version(LastGameVersionString))
+                return true;
+
+            //check if the game APK source/files changed (e.g. switched to a custom APK)
+            if (GameApkTool.ApkSignature != LastGameApkSignature)
                 return true;
 
             //don't clone game again

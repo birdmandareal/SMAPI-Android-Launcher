@@ -69,7 +69,7 @@ public class HomePage : LinearLayout
         switch (GetPlayGameState())
         {
             case PlayGameState.GameNotInstalled:
-                return "Download Game From Store";
+                return "Get Stardew Valley";
             case PlayGameState.GameInstalledButNotSupport:
                 return "Please Update Game";
             case PlayGameState.GameInstalled:
@@ -106,13 +106,25 @@ public class HomePage : LinearLayout
         switch (GetPlayGameState())
         {
             case PlayGameState.GameNotInstalled:
+                ShowGetGameDialog("Stardew Valley not found",
+                    "Import a Stardew Valley APK in the APK manager, or get the game from the Play Store.");
+                return;
             case PlayGameState.GameInstalledButNotSupport:
-                OpenPlayStore(Context, GameApkTool.GamePlayStorePackageName);
+                ShowGetGameDialog("Game version not supported",
+                    $"Stardew Valley {GameApkTool.CurrentGameVersion} is too old; {GameApkTool.SupportMinimumGameVersion} or newer is needed. " +
+                    "Import a newer APK in the APK manager, or update the game from the Play Store.");
                 return;
         }
 
         LauncherActivity.Instance.OnClickStartGame();
     }
+
+    void ShowGetGameDialog(string title, string message) =>
+        Launcher.Tool.DialogTool.Show(title, message,
+            buttonOKName: "Manage APKs",
+            buttonCancelName: "Play Store",
+            onClickYes: () => LauncherActivity.Instance?.ShowApkManager(),
+            onClickCancel: () => OpenPlayStore(Context, GameApkTool.GamePlayStorePackageName));
 
     public static void OpenPlayStore(Context context, string packageName)
     {

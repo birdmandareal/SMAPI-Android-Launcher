@@ -11,7 +11,7 @@ namespace Launcher.UI;
 
 public class GameInfoCard : InfoCard
 {
-    const string Owner = "NRTnarathip";
+    const string Owner = "birdmandareal"; // fork: launcher updates come from the fork's releases
     const string Repo = "SMAPI-Android-Launcher";
     const string ReleasesUrl = "https://github.com/" + Owner + "/" + Repo + "/releases/latest";
 
@@ -45,7 +45,15 @@ public class GameInfoCard : InfoCard
         _latestVersion = AddRow("Launcher Latest Version");
         AddRow("Game Version", GameApkTool.CurrentGameVersion.ToString());
         AddRow("Minimum Requirements Version", GameApkTool.SupportMinimumGameVersion.ToString());
-        AddRow("Verify", GetVerifyText(installed));
+        AddRow("Game Source", GetVerifyText(installed));
+        if (GameApkTool.ActiveEntry is { } apk)
+            AddRow("Game APK", apk.DisplayName);
+
+        var apkActions = new LinearLayout(Context) { Orientation = Orientation.Horizontal };
+        apkActions.SetGravity(GravityFlags.CenterHorizontal);
+        apkActions.SetPadding(0, UI.Dp(Context, 16), 0, 0);
+        apkActions.AddView(CreateActionButton("Manage APKs", (s, e) => LauncherActivity.Instance?.ShowApkManager(), primary: false));
+        Content.AddView(apkActions);
 
         _actions = new LinearLayout(Context) { Orientation = Orientation.Horizontal };
         _actions.SetGravity(GravityFlags.CenterHorizontal);
@@ -96,6 +104,7 @@ public class GameInfoCard : InfoCard
         if (_state != UpdateState.Idle)
             return;
 
+        bool manual = sender != null; // auto-check on card creation passes null: stay quiet on failure
         SetState(UpdateState.Checking);
         try
         {
@@ -105,18 +114,26 @@ public class GameInfoCard : InfoCard
             if (latest == null)
             {
                 SetState(UpdateState.Idle);
-                Toast.MakeText(Context, "Failed to check update", ToastLength.Short)?.Show();
+                if (manual)
+                    Toast.MakeText(Context, "Failed to check update", ToastLength.Short)?.Show();
                 return;
             }
 
             _latestVersion.Text = latest.ToString();
             SetState(latest > CurrentVersion ? UpdateState.CanUpdate : UpdateState.Latest);
         }
+        catch (NotFoundException)
+        {
+            // repo has no releases yet: nothing newer to offer
+            _latestVersion.Text = "-";
+            SetState(UpdateState.Latest);
+        }
         catch (Exception ex)
         {
             Console.WriteLine("Check launcher update failed: " + ex);
             SetState(UpdateState.Idle);
-            Toast.MakeText(Context, "Failed to check update", ToastLength.Short)?.Show();
+            if (manual)
+                Toast.MakeText(Context, "Failed to check update", ToastLength.Short)?.Show();
         }
     }
 
@@ -178,12 +195,12 @@ public class GameInfoCard : InfoCard
     static string GetVerifyText(bool installed)
     {
         if (installed)
-            return $"Installed From {GameApkTool.GameInstalledFromStoreName}";
+            return GameApkTool.IsCustomApk ? "Custom APK" : $"Installed From {GameApkTool.GameInstalledFromStoreName}";
 
         if (GameApkTool.CurrentPackageInfo != null)
-            return $"Please Download Game Official From {GameApkTool.GameInstalledFromStoreName}";
+            return $"{GameApkTool.GameInstalledFromStoreName} (incomplete)";
 
-        return "Please Download Game Official From Play Store Or Galaxy Store";
+        return "Not found";
     }
 
     static string GetLauncherBuildDateText()

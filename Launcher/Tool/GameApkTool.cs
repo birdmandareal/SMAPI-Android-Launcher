@@ -1,133 +1,167 @@
 ﻿using Android.App;
 using Android.Content.PM;
+using Launcher.GameApk;
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
 
 namespace Launcher;
 
+internal enum GameApkSource
+{
+    None,
+    PlayStore,
+    GalaxyStore,
+    CustomApk,
+}
+
+/// <summary>
+/// Resolves which game the launcher runs from: the active <see cref="GameApkLibrary"/> entry, or the
+/// Play Store / Galaxy Store install. Exposes the APK paths the cloner extracts from.
+/// </summary>
 internal static class GameApkTool
 {
     public const string GamePlayStorePackageName = "com.chucklefish.stardewvalley";
     public const string GameGalaxyStorePackageName = "com.chucklefish.stardewvalleysamsung";
-    static bool IsGameFromPlayStore = false;
-    static bool IsGameFromGalaxyStore = false;
-    static PackageInfo _currentPackageInfo;
-    public static string GameInstalledFromStoreName => IsGameFromPlayStore ? "Play Store" : IsGameFromGalaxyStore ? "Galaxy Store" : "Unknown";
 
-    //init at first SDK
-    static GameApkTool()
+    sealed class ResolvedGame
     {
-        Console.WriteLine("Initialize Stardew Apk Tool");
-        var playStore = ApkTool.GetPackageInfo(GamePlayStorePackageName);
-        var samsung = ApkTool.GetPackageInfo(GameGalaxyStorePackageName);
-
-        //select samsung first, better for debug, test app
-        if (samsung != null)
-        {
-            _currentPackageInfo = samsung;
-            IsGameFromGalaxyStore = true;
-            Console.WriteLine("Game Install From Galaxy Store");
-        }
-        else if (playStore != null)
-        {
-            _currentPackageInfo = playStore;
-            IsGameFromPlayStore = true;
-            Console.WriteLine("Game Install From Play Store");
-        }
+        public GameApkSource Source = GameApkSource.None;
+        public PackageInfo PackageInfo;
+        public GameApkEntry Entry;
+        public List<string> ApkFiles = new();
+        public string BaseApk;
+        public string AssembliesApk;
+        public string ContentApk;
     }
 
-    public static PackageInfo CurrentPackageInfo => _currentPackageInfo;
+    static ResolvedGame _game;
+    static ResolvedGame Game => _game ??= Resolve();
 
-    public static bool IsInstalled
+    /// <summary>Re-detect the game source. Call after changing the active APK.</summary>
+    public static void Reload() => _game = Resolve();
+
+    static ResolvedGame Resolve()
     {
-        get
+        ResolvedGame game;
+        try
         {
-            if (CurrentPackageInfo == null)
-                return false;
-
-            //play store
-            if (IsGameFromPlayStore)
-            {
-                var version = CurrentPackageInfo.VersionName;
-                var splitApks = CurrentPackageInfo.ApplicationInfo?.SplitSourceDirs;
-                return splitApks?.Count == 2;
-            }
-
-            //samsung
-            return true;
+            game = ResolveLibraryEntry() ?? ResolveStoreInstall() ?? new ResolvedGame();
         }
+        catch (Exception ex)
+        {
+            Console.WriteLine("GameApkTool.Resolve failed: " + ex);
+            game = new ResolvedGame();
+        }
+        Console.WriteLine($"Game source: {game.Source}, base: {game.BaseApk}, assemblies: {game.AssembliesApk}, content: {game.ContentApk}");
+        return game;
     }
+
+    static ResolvedGame ResolveLibraryEntry()
+    {
+        var entry = GameApkLibrary.Get(GameApkLibrary.ActiveId);
+        var apks = entry?.ApkFiles().ToList();
+        if (apks == null || apks.Count == 0)
+            return null;
+
+        var game = new ResolvedGame
+        {
+            Source = GameApkSource.CustomApk,
+            Entry = entry,
+            ApkFiles = apks,
+            BaseApk = entry.ResolveFile(entry.BaseApkFile),
+            AssembliesApk = entry.ResolveFile(entry.AssembliesApkFile),
+            ContentApk = entry.ResolveFile(entry.ContentApkFile),
+        };
+
+        // roles are stored at import time; rescan only if the files changed underneath
+        if (game.BaseApk == null || game.AssembliesApk == null || game.ContentApk == null)
+        {
+            var roles = GameApkInspector.Inspect(apks);
+            game.BaseApk = roles.BaseApk;
+            game.AssembliesApk = roles.AssembliesApk;
+            game.ContentApk = roles.ContentApk;
+        }
+
+        game.PackageInfo = GameApkInspector.GetArchiveInfo(game.BaseApk);
+        return game;
+    }
+
+    static ResolvedGame ResolveStoreInstall()
+    {
+        var info = StorePackageInfo;
+        if (info?.ApplicationInfo is not { } appInfo)
+            return null;
+
+        var apks = new List<string> { appInfo.PublicSourceDir };
+        if (appInfo.SplitPublicSourceDirs is { } splits)
+            apks.AddRange(splits);
+
+        var roles = GameApkInspector.Inspect(apks);
+        return new ResolvedGame
+        {
+            Source = info.PackageName == GameGalaxyStorePackageName ? GameApkSource.GalaxyStore : GameApkSource.PlayStore,
+            PackageInfo = info,
+            ApkFiles = apks,
+            BaseApk = appInfo.PublicSourceDir,
+            AssembliesApk = roles.AssembliesApk,
+            ContentApk = roles.ContentApk,
+        };
+    }
+
+    public static GameApkSource Source => Game.Source;
+    public static bool IsCustomApk => Source == GameApkSource.CustomApk;
+
+    /// <summary>The active library entry when <see cref="IsCustomApk"/>, otherwise null.
+    /// Re-read from disk so renames/notes saved after <see cref="Reload"/> are visible.</summary>
+    public static GameApkEntry ActiveEntry => Game.Entry == null ? null : GameApkLibrary.Get(Game.Entry.Id) ?? Game.Entry;
+
+    public static PackageInfo CurrentPackageInfo => Game.PackageInfo;
+
+    public static string GameInstalledFromStoreName => Source switch
+    {
+        GameApkSource.PlayStore => "Play Store",
+        GameApkSource.GalaxyStore => "Galaxy Store",
+        GameApkSource.CustomApk => "Custom APK",
+        _ => "Unknown",
+    };
+
+    /// <summary>The store-installed game (Galaxy preferred, as before), regardless of what is active.</summary>
+    public static PackageInfo StorePackageInfo =>
+        ApkTool.GetPackageInfo(GameGalaxyStorePackageName) ?? ApkTool.GetPackageInfo(GamePlayStorePackageName);
+
+    public static string StoreName(PackageInfo info) =>
+        info?.PackageName == GameGalaxyStorePackageName ? "Galaxy Store" : "Play Store";
+
+    /// <summary>True when both the game assemblies and the game content were found in the active APK(s).</summary>
+    public static bool IsInstalled =>
+        Game.Source != GameApkSource.None && Game.AssembliesApk != null && Game.ContentApk != null;
 
     public static Android.Content.Context GetContext => Application.Context;
-    public static string? BaseApkPath => CurrentPackageInfo?.ApplicationInfo?.PublicSourceDir;
-    public static string? Arm64ApkPath
+    public static string BaseApkPath => Game.BaseApk;
+    public static string Arm64ApkPath => Game.AssembliesApk;
+    public static string ContentApkPath => Game.ContentApk;
+
+    /// <summary>Identifies the exact APK files in use, so the cloner re-extracts when they change.</summary>
+    public static string ApkSignature
     {
         get
         {
-            try
+            var sb = new StringBuilder(Game.Source.ToString());
+            foreach (var apk in Game.ApkFiles)
             {
-                if (CurrentPackageInfo == null)
-                    return null;
-
-                if (IsGameFromPlayStore)
-                    return CurrentPackageInfo.ApplicationInfo.SplitSourceDirs?.FirstOrDefault(path => path.Contains("split_config.arm64"));
-
-                // Samsung: assemblies are in the base APK
-                return BaseApkPath;
+                var fi = new FileInfo(apk);
+                sb.Append('|').Append(fi.FullName);
+                if (fi.Exists)
+                    sb.Append(':').Append(fi.Length).Append(':').Append(fi.LastWriteTimeUtc.Ticks);
             }
-            catch (Exception ex)
-            {
-                ErrorDialogTool.Show(ex, "Error try to get Arm64ApkPath");
-                return null;
-            }
+            return sb.ToString();
         }
     }
 
-    public static string? ContentApkPath
-    {
-        get
-        {
-            try
-            {
-                if (CurrentPackageInfo == null)
-                    return null;
-
-                //play store
-                if (IsGameFromPlayStore)
-                    return CurrentPackageInfo.ApplicationInfo.SplitSourceDirs?.First(path => path.Contains("split_content"));
-
-                //samsung
-                return BaseApkPath;
-            }
-            catch (Exception ex)
-            {
-                ErrorDialogTool.Show(ex, "Error try to get ContentApkPath");
-                return null;
-            }
-        }
-    }
-
-    public static Version SupportMinimumGameVersion
-    {
-        get
-        {
-            return new(1, 6, 15, 3);
-        }
-    }
-
-    public static Version CurrentGameVersion
-    {
-        get
-        {
-            // เกมยังไม่ติดตั้ง = ไม่มี version ให้อ่าน คืน 0.0.0.0 เงียบ ๆ
-            // (เดิมอ่าน CurrentPackageInfo.VersionName แล้ว NRE หลุดเป็น toast ตอนเปิดแอปครั้งแรก)
-            if (CurrentPackageInfo is null)
-                return new Version(0, 0, 0, 0);
-
-            return Version.TryParse(CurrentPackageInfo.VersionName, out var version)
-                ? version
-                : new Version(0, 0, 0, 0);
-        }
-    }
+    public static Version SupportMinimumGameVersion => new(1, 6, 15, 3);
+    public static Version CurrentGameVersion => GameApkInspector.ParseVersion(CurrentPackageInfo?.VersionName);
     public static bool IsGameVersionSupport => CurrentGameVersion >= SupportMinimumGameVersion;
 }

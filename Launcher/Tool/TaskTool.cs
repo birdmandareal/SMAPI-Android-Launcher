@@ -86,6 +86,17 @@ internal static class TaskTool
         RunMainThread(() => _busyDialog?.SetTitleText(title));
     }
 
+    /// <summary>Determinate progress (0–100) with an optional title update. Callers should throttle.</summary>
+    public static void SetProgress(int percent, string title = null)
+    {
+        RunMainThread(() =>
+        {
+            _busyDialog?.SetProgress(percent);
+            if (title != null)
+                _busyDialog?.SetTitleText(title);
+        });
+    }
+
     public static void Fail(string message)
     {
         // set ก่อนเพื่อให้ Run() เห็นค่าแล้วไม่ปิด dialog

@@ -9,6 +9,7 @@ using Android.Views;
 using Android.Widget;
 using AndroidX.AppCompat.App;
 using AndroidX.Core.View;
+using Launcher.GameApk;
 using Launcher.UI.Pages;
 using Launcher.Tool;
 using System;
@@ -28,6 +29,14 @@ namespace Launcher.UI;
     LaunchMode = LaunchMode.SingleInstance,
     ScreenOrientation = ScreenOrientation.FullSensor
 )]
+// "Open with" / "Share" for game APKs and bundles (imported into the APK manager)
+[IntentFilter(new[] { Intent.ActionView, Intent.ActionSend },
+    Categories = new[] { Intent.CategoryDefault },
+    DataMimeTypes = new[] {
+        "application/vnd.android.package-archive",
+        "application/xapk-package-archive",
+        "application/vnd.apkm",
+        "application/octet-stream" })]
 public class LauncherActivity : AppCompatActivity
 {
     public static LauncherActivity Instance { get; private set; }
@@ -53,6 +62,8 @@ public class LauncherActivity : AppCompatActivity
 
         //run utils scripts
         ProcessAdbExtras();
+        GameApkImporter.Imported += OnGameApkImported;
+        GameApkImporter.HandleIncomingIntent(this, Intent);
 
 #if DEBUG
         RegisterMcpReceiver();
@@ -84,6 +95,7 @@ public class LauncherActivity : AppCompatActivity
 
     protected override void OnDestroy()
     {
+        GameApkImporter.Imported -= OnGameApkImported;
 #if DEBUG
         UnregisterMcpReceiver();
 #endif
@@ -158,6 +170,7 @@ public class LauncherActivity : AppCompatActivity
     private ContactPage _contactPage = null!;
     private SettingsPage _settingsPage = null!;
     private ModConfigPage _configPage = null!;
+    private GameApkManagerPage _apkPage = null!;
     private LinearLayout _nav = null!;
     private LinearLayout _navContainer = null!;
     private readonly List<(int Id, ImageView Icon, TextView Label)> _navItems = new();
@@ -184,6 +197,8 @@ public class LauncherActivity : AppCompatActivity
         // sub-page: เพิ่มเป็นตัวสุดท้ายเพื่อให้วาดทับหน้าที่ถูกซ่อนอยู่
         _configPage = new ModConfigPage(this) { Visibility = ViewStates.Gone };
         _container.AddView(_configPage);
+        _apkPage = new GameApkManagerPage(this) { Visibility = ViewStates.Gone };
+        _container.AddView(_apkPage);
 
         // Bottom navigation ทำเองแบบ compact (M3 BottomNavigationView ล็อก minHeight 80dp
         // และเหลือแถบว่างใต้ label ที่ปรับไม่ได้)
@@ -221,7 +236,7 @@ public class LauncherActivity : AppCompatActivity
         {
             WindowCompat.SetDecorFitsSystemWindows(Window, false);
             ViewCompat.SetOnApplyWindowInsetsListener(root, new SystemBarInsetListener(
-                root, _nav, _configPage, UI.Dp(this, 4)));
+                root, _nav, UI.Dp(this, 4), _configPage, _apkPage));
         }
 
         // run first page
@@ -233,14 +248,14 @@ public class LauncherActivity : AppCompatActivity
     {
         readonly View _root;
         readonly LinearLayout _nav;
-        readonly View _config;
+        readonly View[] _subPages;
         readonly int _navPad;
 
-        public SystemBarInsetListener(View root, LinearLayout nav, View config, int navPad)
+        public SystemBarInsetListener(View root, LinearLayout nav, int navPad, params View[] subPages)
         {
             _root = root;
             _nav = nav;
-            _config = config;
+            _subPages = subPages;
             _navPad = navPad;
         }
 
@@ -250,7 +265,8 @@ public class LauncherActivity : AppCompatActivity
             _root.SetPadding(0, bars.Top, 0, 0);
             _nav.SetPadding(0, _navPad, 0, _navPad + bars.Bottom);
             // sub-page ที่ซ่อน bottom nav ต้องกันระยะ nav bar เอง
-            _config.SetPadding(0, 0, 0, bars.Bottom);
+            foreach (var page in _subPages)
+                page.SetPadding(0, 0, 0, bars.Bottom);
             return insets;
         }
     }
@@ -306,6 +322,12 @@ public class LauncherActivity : AppCompatActivity
 
     private void ShowPage(int itemId)
     {
+        // leaving the APK manager: the home cards show the active game, so rebuild them
+        if (_apkPage.Visibility == ViewStates.Visible)
+        {
+            _apkPage.Visibility = ViewStates.Gone;
+            RebuildHomePage();
+        }
         _configPage.Visibility = ViewStates.Gone;
         _navContainer.Visibility = ViewStates.Visible;
 
@@ -368,6 +390,46 @@ public class LauncherActivity : AppCompatActivity
         return true;
     }
 
+    /// <summary>Open the game APK manager (sub-page of Home).</summary>
+    public void ShowApkManager()
+    {
+        SelectNavItem(HomeId);
+        _homePage.Visibility = ViewStates.Gone;
+        _apkPage.Refresh();
+        _apkPage.Visibility = ViewStates.Visible;
+        _navContainer.Visibility = ViewStates.Gone;
+        CurrentPageName = "apk-manager";
+    }
+
+    void RebuildHomePage()
+    {
+        int index = _container.IndexOfChild(_homePage);
+        _container.RemoveView(_homePage);
+        _homePage = new HomePage(this);
+        _container.AddView(_homePage, index);
+    }
+
+    void OnGameApkImported()
+    {
+        if (_apkPage.Visibility == ViewStates.Visible)
+            _apkPage.Refresh();
+        else
+            ShowApkManager(); // e.g. after "Open with": show the new entry
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent data)
+    {
+        if (!GameApkImporter.HandleActivityResult(this, requestCode, resultCode, data))
+            base.OnActivityResult(requestCode, resultCode, data);
+    }
+
+    protected override void OnNewIntent(Intent intent)
+    {
+        base.OnNewIntent(intent);
+        if (intent != null)
+            GameApkImporter.HandleIncomingIntent(this, intent);
+    }
+
     void ShowConfigPage()
     {
         SelectNavItem(ModManagerId);
@@ -379,6 +441,12 @@ public class LauncherActivity : AppCompatActivity
 
     public override void OnBackPressed()
     {
+        if (_apkPage.Visibility == ViewStates.Visible)
+        {
+            NavigateTo(HomeId);
+            return;
+        }
+
         if (_configPage.Visibility == ViewStates.Visible)
         {
             if (_configPage.HandleBack())

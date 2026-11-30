@@ -61,10 +61,15 @@ static class GameAssetManager
     {
         //check & update game content
         var baseContentApk = GameApkTool.ContentApkPath;
+        var externalAssetsDir = Path.Combine(FileTool.ExternalFilesDir, StardewAssetFolderName);
+
+        // start clean: a different game APK/version may not have every file the previous one had
+        if (Directory.Exists(externalAssetsDir))
+            Directory.Delete(externalAssetsDir, true);
+
         using (FileStream apkFileStream = new FileStream(baseContentApk, FileMode.Open, FileAccess.Read))
         using (ZipArchive apkArchive = new ZipArchive(apkFileStream, ZipArchiveMode.Read))
         {
-            var externalAssetsDir = Path.Combine(FileTool.ExternalFilesDir, StardewAssetFolderName);
             foreach (ZipArchiveEntry entry in apkArchive.Entries)
             {
                 if (entry.FullName.StartsWith("assets/Content") == false)

@@ -105,6 +105,18 @@ internal sealed class BusyDialog : Dialog
 
     public void SetTitleText(string text) => _title.Text = text;
 
+    /// <summary>Switch the bar to determinate mode and show 0–100%.</summary>
+    public void SetProgress(int percent)
+    {
+        if (_bar.Indeterminate)
+        {
+            _bar.Indeterminate = false;
+            _bar.Max = 100;
+            _bar.ProgressTintList = ColorStateList.ValueOf(LauncherTheme.Parse(LauncherTheme.AccentHex));
+        }
+        _bar.Progress = Math.Clamp(percent, 0, 100);
+    }
+
     public void AppendLine(string message)
     {
         var text = _log.Text;
