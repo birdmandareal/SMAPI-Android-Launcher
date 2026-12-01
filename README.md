@@ -10,7 +10,7 @@
 > I added a **custom APK selector / manager**: import Stardew Valley APK files into the app,
 > label them with your own description and notes, and pick which one to play, with no Play Store install needed.
 
-[![Version](https://img.shields.io/badge/version-2.2.0.1-2ea44f?style=flat-square)](https://github.com/birdmandareal/SMAPI-Android-Launcher/releases)
+[![Version](https://img.shields.io/badge/version-2.2.0.2-2ea44f?style=flat-square)](https://github.com/birdmandareal/SMAPI-Android-Launcher/releases)
 [![Platform](https://img.shields.io/badge/Android-9%2B%20%C2%B7%20arm64-3ddc84?style=flat-square&logo=android&logoColor=white)](#requirements)
 [![.NET](https://img.shields.io/badge/.NET-9-512bd4?style=flat-square&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
@@ -37,7 +37,9 @@ An Android SMAPI launcher where you can **select a Stardew Valley APK** instead 
   The manager shows each APK's version, size and import date.
 - 📂 **Any APK layout:** a single `.apk`, a base APK plus its splits, or an `.apks` / `.xapk` / `.apkm` bundle.
   The original launcher only accepted a Play Store install with exactly two split APKs.
-- 🔗 **"Open with":** open an APK from your file manager and choose the launcher to import it.
+- 🔗 **"Open with":** open an APK *or a SMAPI mod `.zip`* from your file manager (or share it) and choose the launcher.
+  APKs go to the APK manager, mod zips are installed straight into the Mods folder.
+- 🔔 **Update notice:** the launcher tells you when a new release of this fork is on GitHub.
 - ⏳ **Import progress:** a progress bar while large APKs are copied.
 - 🧹 **Clean game files:** switching APKs re-extracts the game files from scratch, so nothing stale is left behind.
 - 🤝 **Installs alongside the original:** its own package name, so you can keep the official launcher too.
