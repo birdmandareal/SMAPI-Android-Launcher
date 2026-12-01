@@ -61,30 +61,72 @@ internal static class ModInstaller
         return true;
     }
 
-    //Install Mod Zip Single, Pack Mods
-    public static void InstallModPackZip(string zipFilePath, ZipArchive zip)
+    /// <summary>True when the zip holds at least one SMAPI mod (a manifest.json) and is not a game APK bundle.</summary>
+    public static bool IsModZip(string zipFilePath)
     {
-        //extract mod
-        ExtractModZipFile(zipFilePath, zip, ModTool.ModsDir);
-
-        //print log
-        var entries = zip.Entries;
-        var manifestEntires = entries.Where(entry => entry.Name == ModTool.ManifiestFileName).ToArray();
-        var logBuilder = new StringBuilder();
-        var fileInfo = new FileInfo(zipFilePath);
-        logBuilder.AppendLine("Mod zip: " + fileInfo.Name);
-        logBuilder.AppendLine("");
-        logBuilder.AppendLine("List mods: " + manifestEntires.Length);
-        for (int i = 0; i < manifestEntires.Length; i++)
+        try
         {
-            var manifestEntry = manifestEntires[i];
-            var modDir = manifestEntry.FullName.Replace($"/{ModTool.ManifiestFileName}", "");
-            var dirInfo = new DirectoryInfo(modDir);
-            logBuilder.AppendLine($"[{i + 1}]: {dirInfo.Name}");
+            using var zip = ZipFile.OpenRead(zipFilePath);
+            bool hasManifest = zip.Entries.Any(e => e.Name == ModTool.ManifiestFileName);
+            bool hasApk = zip.Entries.Any(e => e.FullName.EndsWith(".apk", StringComparison.OrdinalIgnoreCase));
+            return hasManifest && !hasApk;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Installs a single mod or a mod pack from a zip into the Mods folder.
+    /// Returns a dialog title and summary; throws <see cref="InvalidDataException"/> if the zip has no manifest.json.
+    /// </summary>
+    public static (string Title, string Summary) InstallZip(string zipFilePath, string zipName = null)
+    {
+        zipName ??= Path.GetFileName(zipFilePath);
+        using var zip = ZipFile.OpenRead(zipFilePath);
+        var manifestEntries = zip.Entries.Where(entry => entry.Name == ModTool.ManifiestFileName).ToArray();
+        if (manifestEntries.Length == 0)
+            throw new InvalidDataException($"'{zipName}' has no manifest.json, so it isn't a SMAPI mod.");
+
+        // a manifest at the zip root means the mod files aren't inside a folder: give them one
+        bool rootManifest = manifestEntries.Any(entry => entry.FullName == ModTool.ManifiestFileName);
+        var outputDir = rootManifest
+            ? Path.Combine(ModsDirPath, Path.GetFileNameWithoutExtension(zipName))
+            : ModsDirPath;
+        ExtractModZipFile(zipName, zip, outputDir);
+
+        if (manifestEntries.Length != 1)
+        {
+            var pack = new StringBuilder();
+            pack.AppendLine("Mod zip: " + zipName);
+            pack.AppendLine("");
+            pack.AppendLine("List mods: " + manifestEntries.Length);
+            for (int i = 0; i < manifestEntries.Length; i++)
+            {
+                var modDir = manifestEntries[i].FullName.Replace($"/{ModTool.ManifiestFileName}", "");
+                pack.AppendLine($"[{i + 1}]: {new DirectoryInfo(modDir).Name}");
+            }
+            return ("Installed Mod Pack", pack.ToString());
         }
 
-        DialogTool.Show("Installed Mod Pack", logBuilder.ToString());
+        var manifestJson = JObject.Parse(ReadManifest(manifestEntries[0]));
+        var log = new StringBuilder();
+        log.AppendLine($"Name: {manifestJson["Name"]}");
+        log.AppendLine($"Version: {manifestJson["Version"]}");
+        log.AppendLine($"Author: {manifestJson["Author"]}");
+
+        var minGameVersion = GetMinGameVersion(manifestJson);
+        if (minGameVersion != null)
+            log.AppendLine($"Minimum Game Version: " + minGameVersion);
+
+        var minSMAPIVersion = GetMinSMAPIVersion(manifestJson);
+        if (minSMAPIVersion != null)
+            log.AppendLine($"Minimum SMAPI Version: " + minSMAPIVersion);
+
+        return ("Installed Mod", log.ToString());
     }
+
     public static async void OnClickInstallMod(Action OnInstalledCallback = null)
     {
         try
@@ -93,55 +135,20 @@ internal static class ModInstaller
             if (pickFile == null)
                 return;
 
-            using var zip = ZipFile.OpenRead(pickFile.FullPath);
-            var entries = zip.Entries;
-            var manifestEntires = entries.Where(entry => entry.Name == ModTool.ManifiestFileName).ToArray();
-            if (manifestEntires.Length == 0)
-            {
-                ToastNotifyTool.Notify("Not found manifest.json");
-                return;
-            }
-
-            bool isModPack = manifestEntires.Length != 1;
-            if (isModPack)
-            {
-                InstallModPackZip(pickFile.FullPath, zip);
-                OnInstalledCallback.Invoke();
-                return;
-            }
-
-            //try unpack into mods dir
-            var manifestText = ReadManifest(manifestEntires[0]);
-            var manifestJson = JObject.Parse(manifestText);
-            string modName = manifestJson["Name"].ToString();
-
-            ExtractModZipFile(pickFile.FileName, zip, Path.Combine(ModsDirPath));
-            zip.Dispose();
-
-            var modVersion = manifestJson["Version"].ToString();
-            var author = manifestJson["Author"].ToString();
-            var modLogBuilder = new StringBuilder();
-            modLogBuilder.AppendLine($"Name: {modName}");
-            modLogBuilder.AppendLine($"Version: {modVersion}");
-            modLogBuilder.AppendLine($"Author: {author}");
-
-            var minGameVersion = GetMinGameVersion(manifestJson);
-            if (minGameVersion != null)
-                modLogBuilder.AppendLine($"Minimum Game Version: " + minGameVersion);
-
-            var minSMAPIVersion = GetMinSMAPIVersion(manifestJson);
-            if (minSMAPIVersion != null)
-                modLogBuilder.AppendLine($"Minimum SMAPI Version: " + minSMAPIVersion);
-
-
-            DialogTool.Show("Installed Mod", modLogBuilder.ToString());
+            var (title, summary) = InstallZip(pickFile.FullPath, pickFile.FileName);
+            DialogTool.Show(title, summary);
             OnInstalledCallback?.Invoke();
+        }
+        catch (InvalidDataException ex)
+        {
+            ToastNotifyTool.Notify(ex.Message);
         }
         catch (Exception ex)
         {
             ErrorDialogTool.Show(ex);
         }
     }
+
     public static void ExtractModZipFile(string zipFilePath, ZipArchive zip, string outputDir)
     {
         //fix bug

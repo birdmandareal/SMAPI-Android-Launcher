@@ -29,13 +29,16 @@ namespace Launcher.UI;
     LaunchMode = LaunchMode.SingleInstance,
     ScreenOrientation = ScreenOrientation.FullSensor
 )]
-// "Open with" / "Share" for game APKs and bundles (imported into the APK manager)
+// "Open with" / "Share" for game APKs and bundles (APK manager) and SMAPI mod zips (Mods folder),
+// routed by IncomingFileRouter
 [IntentFilter(new[] { Intent.ActionView, Intent.ActionSend },
     Categories = new[] { Intent.CategoryDefault },
     DataMimeTypes = new[] {
         "application/vnd.android.package-archive",
         "application/xapk-package-archive",
         "application/vnd.apkm",
+        "application/zip",
+        "application/x-zip-compressed",
         "application/octet-stream" })]
 public class LauncherActivity : AppCompatActivity
 {
@@ -64,7 +67,8 @@ public class LauncherActivity : AppCompatActivity
         ProcessAdbExtras();
         Launcher.Update.UpdatePrompt.ShowIfAvailable(this);
         GameApkImporter.Imported += OnGameApkImported;
-        GameApkImporter.HandleIncomingIntent(this, Intent);
+        IncomingFileRouter.ModsInstalled += OnModsInstalled;
+        IncomingFileRouter.Handle(this, Intent);
 
 #if DEBUG
         RegisterMcpReceiver();
@@ -97,6 +101,7 @@ public class LauncherActivity : AppCompatActivity
     protected override void OnDestroy()
     {
         GameApkImporter.Imported -= OnGameApkImported;
+        IncomingFileRouter.ModsInstalled -= OnModsInstalled;
 #if DEBUG
         UnregisterMcpReceiver();
 #endif
@@ -418,6 +423,8 @@ public class LauncherActivity : AppCompatActivity
             ShowApkManager(); // e.g. after "Open with": show the new entry
     }
 
+    void OnModsInstalled() => NavigateTo(ModManagerId); // also refreshes the mod list
+
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent data)
     {
         if (!GameApkImporter.HandleActivityResult(this, requestCode, resultCode, data))
@@ -428,7 +435,7 @@ public class LauncherActivity : AppCompatActivity
     {
         base.OnNewIntent(intent);
         if (intent != null)
-            GameApkImporter.HandleIncomingIntent(this, intent);
+            IncomingFileRouter.Handle(this, intent);
     }
 
     void ShowConfigPage()

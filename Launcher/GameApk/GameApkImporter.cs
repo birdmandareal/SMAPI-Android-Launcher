@@ -10,9 +10,8 @@ using System.Threading.Tasks;
 namespace Launcher.GameApk;
 
 /// <summary>
-/// Android glue for importing game APKs: the system file picker, "Open with"/"Share" intents,
-/// the progress dialog and the description prompt. The file work itself is
-/// <see cref="GameApkImportService"/>.
+/// Android glue for importing game APKs: the system file picker, the progress dialog and the description prompt. The file work itself is
+/// <see cref="GameApkImportService"/>. "Open with" / "Share" files arrive through IncomingFileRouter.
 /// </summary>
 internal static class GameApkImporter
 {
@@ -43,92 +42,41 @@ internal static class GameApkImporter
         if (requestCode != PickRequestCode)
             return false;
         if (resultCode == Result.Ok && data != null)
-            StartImport(activity, UrisFromPickResult(data));
+            StartImport(activity, ContentFileTool.UrisFromPickResult(data)
+                .Select(uri => ToImportSource(activity, ContentFileTool.Describe(activity, uri))).ToList());
         return true;
     }
 
-    /// <summary>Handle "Open with" (ACTION_VIEW) or "Share" (ACTION_SEND[_MULTIPLE]). Returns true if handled.</summary>
-    public static bool HandleIncomingIntent(Activity activity, Intent intent)
+    /// <summary>Imports the files as a new library entry, in a busy dialog.</summary>
+    public static void StartImport(Activity activity, IReadOnlyList<ImportSource> sources)
     {
-        var uris = UrisFromIncomingIntent(intent);
-        if (uris.Count == 0)
-            return false;
-
-        // consume it so a recreate doesn't import the same file again
-        intent.SetAction(Intent.ActionMain);
-        intent.SetData(null);
-        intent.RemoveExtra(Intent.ExtraStream);
-
-        StartImport(activity, uris);
-        return true;
+        if (sources.Count > 0)
+            TaskTool.Run(activity, () => RunImport(activity, sources));
     }
 
-    static List<Android.Net.Uri> UrisFromPickResult(Intent data)
+    /// <summary>The import itself, for callers already inside a <see cref="TaskTool"/> task.</summary>
+    public static async Task RunImport(Activity activity, IReadOnlyList<ImportSource> sources)
     {
-        var uris = new List<Android.Net.Uri>();
-        if (data.ClipData is { } clip)
-        {
-            for (int i = 0; i < clip.ItemCount; i++)
-                if (clip.GetItemAt(i)?.Uri is { } uri)
-                    uris.Add(uri);
-        }
-        else if (data.Data != null)
-        {
-            uris.Add(data.Data);
-        }
-        return uris;
-    }
+        TaskTool.SetTitle("Importing game APK");
 
-    static List<Android.Net.Uri> UrisFromIncomingIntent(Intent intent)
-    {
-        var uris = new List<Android.Net.Uri>();
-        if (intent == null)
-            return uris;
-
-        if (intent.Action == Intent.ActionView && intent.Data != null)
+        GameApkEntry entry;
+        try
         {
-            uris.Add(intent.Data);
+            entry = GameApkImportService.Import(sources, new DialogProgress());
         }
-        else if (intent.Action == Intent.ActionSend && intent.GetParcelableExtra(Intent.ExtraStream) is Android.Net.Uri uri)
+        catch (ImportException ex)
         {
-            uris.Add(uri);
-        }
-        else if (intent.Action == Intent.ActionSendMultiple && intent.GetParcelableArrayListExtra(Intent.ExtraStream) is { } list)
-        {
-            uris.AddRange(list.OfType<Android.Net.Uri>());
-        }
-        return uris;
-    }
-
-    static void StartImport(Activity activity, List<Android.Net.Uri> uris)
-    {
-        if (uris.Count == 0)
+            TaskTool.Fail(ex.Message);
             return;
+        }
 
-        TaskTool.Run(activity, async () =>
-        {
-            TaskTool.SetTitle("Importing game APK");
-            var sources = uris.Select(uri => ToImportSource(activity, uri)).ToList();
+        GameApkLibrary.SetActive(entry.Id);
+        GameApkTool.Reload();
+        ReportResult(entry);
+        await Task.Delay(500);
 
-            GameApkEntry entry;
-            try
-            {
-                entry = GameApkImportService.Import(sources, new DialogProgress());
-            }
-            catch (ImportException ex)
-            {
-                TaskTool.Fail(ex.Message);
-                return;
-            }
-
-            GameApkLibrary.SetActive(entry.Id);
-            GameApkTool.Reload();
-            ReportResult(entry);
-            await Task.Delay(500);
-
-            TaskTool.CloseBusyDialog(); // close before the next dialog
-            TaskTool.RunMainThread(() => AskDescription(entry));
-        });
+        TaskTool.CloseBusyDialog(); // close before the next dialog
+        TaskTool.RunMainThread(() => AskDescription(entry));
     }
 
     static void ReportResult(GameApkEntry entry)
@@ -155,30 +103,8 @@ internal static class GameApkImporter
             onCancel: () => Imported?.Invoke());
     }
 
-    static ImportSource ToImportSource(Context context, Android.Net.Uri uri)
-    {
-        string name = uri.LastPathSegment ?? "game.apk";
-        long size = -1;
-        try
-        {
-            using var cursor = context.ContentResolver.Query(uri, new[] { "_display_name", "_size" }, null, null, null);
-            if (cursor != null && cursor.MoveToFirst())
-            {
-                int nameIndex = cursor.GetColumnIndex("_display_name");
-                int sizeIndex = cursor.GetColumnIndex("_size");
-                if (nameIndex >= 0 && !cursor.IsNull(nameIndex))
-                    name = cursor.GetString(nameIndex);
-                if (sizeIndex >= 0 && !cursor.IsNull(sizeIndex))
-                    size = cursor.GetLong(sizeIndex);
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"GameApkImporter: query {uri} failed: {ex.Message}");
-        }
-
-        return new ImportSource(Path.GetFileName(name), size, () => context.ContentResolver.OpenInputStream(uri));
-    }
+    public static ImportSource ToImportSource(Context context, ContentFile file) =>
+        new(file.Name, file.Size, () => file.Open(context));
 
     /// <summary>Shows import progress in the busy dialog, throttled to whole-percent changes.</summary>
     sealed class DialogProgress : IProgress<ImportProgress>
