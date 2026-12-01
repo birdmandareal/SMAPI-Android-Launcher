@@ -41,7 +41,7 @@ internal static class IncomingFileRouter
             TaskTool.SetTitle("Opening files");
             ResetCache();
 
-            var summaries = new List<(string Title, string Summary)>();
+            var modZips = new List<string>();
             var apkSources = new List<ImportSource>();
             foreach (var file in files)
             {
@@ -56,9 +56,7 @@ internal static class IncomingFileRouter
                 file.CopyTo(activity, cached);
                 if (ModInstaller.IsModZip(cached))
                 {
-                    TaskTool.NewLine("Installing mod from " + file.Name);
-                    summaries.Add(ModInstaller.InstallZip(cached, file.Name));
-                    File.Delete(cached);
+                    modZips.Add(cached);
                 }
                 else if (ContainsApk(cached))
                 {
@@ -72,23 +70,16 @@ internal static class IncomingFileRouter
                 }
             }
 
-            if (summaries.Count == 0)
+            if (modZips.Count > 0 && apkSources.Count > 0)
             {
-                await GameApkImporter.RunImport(activity, apkSources);
+                TaskTool.Fail("Mods and game APKs were opened together. Open them separately.");
                 return;
             }
 
-            TaskTool.CloseBusyDialog();
-            TaskTool.RunMainThread(() =>
-            {
-                ModsInstalled?.Invoke();
-                var (title, message) = summaries.Count == 1
-                    ? summaries[0]
-                    : ($"Installed {summaries.Count} mod zips", string.Join("\n\n", summaries.Select(s => s.Title + "\n" + s.Summary.TrimEnd())));
-                DialogTool.Show(title, message,
-                    // APKs shared together with mods: import them once the mod dialog is closed
-                    onClickYes: () => GameApkImporter.StartImport(activity, apkSources));
-            });
+            if (modZips.Count > 0)
+                ModInstaller.InstallModZips(modZips, () => ModsInstalled?.Invoke()); // shows its own result dialog
+            else
+                await GameApkImporter.RunImport(activity, apkSources);
         });
         return true;
     }
