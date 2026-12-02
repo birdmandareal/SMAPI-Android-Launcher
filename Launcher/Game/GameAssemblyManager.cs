@@ -49,6 +49,13 @@ internal class GameAssemblyManager
             {
                 asm.ExtractImage(assembliesOutputDirPath);
             }
+            // builds with AndroidUseAssemblyStore=false (2.3.0+) ship one lib_*.dll.so per assembly instead of a store;
+            // without these, mods that need e.g. Newtonsoft.Json or the full System.Linq fail to load on fresh installs
+            if (store.Assemblies.Count == 0)
+            {
+                int count = AssemblyStoreExplorer.ExtractLooseAssemblies(appInfo.PublicSourceDir, assembliesOutputDirPath);
+                Console.WriteLine($"extracted {count} loose launcher assemblies");
+            }
             Console.WriteLine("done clone SMAPI Game Loader Assemblies");
         }
     }

@@ -334,6 +334,61 @@ namespace Xamarin.Android.AssemblyStore
         }
 
         /// <summary>
+        /// For APKs built with AndroidUseAssemblyStore=false (.NET 9+): every assembly is its own ELF-wrapped
+        /// lib/{arch}/lib_{Name}.dll.so, optionally LZ4 (XALZ) compressed. Writes each one as {Name}.dll into
+        /// <paramref name="outputDirPath"/>, taking the first architecture found (preferring arm64-v8a).
+        /// Returns the number of assemblies written.
+        /// </summary>
+        public static int ExtractLooseAssemblies(string apkPath, string outputDirPath)
+        {
+            using ZipArchive archive = ZipFile.OpenRead(apkPath);
+
+            var byArch = new Dictionary<string, List<ZipArchiveEntry>>(StringComparer.Ordinal);
+            foreach (var entry in archive.Entries)
+            {
+                string[] parts = entry.FullName.Split('/');
+                if (parts.Length != 3 || parts[0] != "lib")
+                    continue;
+                if (!parts[2].StartsWith("lib_", StringComparison.Ordinal) || !parts[2].EndsWith(".dll.so", StringComparison.Ordinal))
+                    continue;
+                if (!byArch.TryGetValue(parts[1], out var list))
+                    byArch[parts[1]] = list = new List<ZipArchiveEntry>();
+                list.Add(entry);
+            }
+            if (byArch.Count == 0)
+                return 0;
+
+            var entries = byArch.TryGetValue("arm64-v8a", out var arm64) ? arm64 : new List<List<ZipArchiveEntry>>(byArch.Values)[0];
+            int written = 0;
+            foreach (var entry in entries)
+            {
+                using var elfStream = new MemoryStream();
+                using (var entryStream = entry.Open())
+                    entryStream.CopyTo(elfStream);
+
+                using var payload = ExtractElfPayload(elfStream);
+                if (payload == null)
+                    continue;
+
+                byte[] image = payload.ToArray();
+                if (image.Length >= 12 && image[0] == 'X' && image[1] == 'A' && image[2] == 'L' && image[3] == 'Z')
+                {
+                    // XALZ header: magic, descriptor index (uint32), uncompressed length (uint32), LZ4 block
+                    var decompressed = new byte[BitConverter.ToInt32(image, 8)];
+                    K4os.Compression.LZ4.LZ4Codec.Decode(image, 12, image.Length - 12, decompressed, 0, decompressed.Length);
+                    image = decompressed;
+                }
+                if (image.Length < 2 || image[0] != 'M' || image[1] != 'Z')
+                    continue;
+
+                string fileName = entry.Name.Substring("lib_".Length, entry.Name.Length - "lib_".Length - ".so".Length);
+                File.WriteAllBytes(Path.Combine(outputDirPath, fileName), image);
+                written++;
+            }
+            return written;
+        }
+
+        /// <summary>
         /// Extract the 'payload' section from an ELF binary that wraps an assembly store blob.
         /// </summary>
         static MemoryStream? ExtractElfPayload(MemoryStream elfData)
