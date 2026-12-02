@@ -70,6 +70,7 @@ The game can come from either:
 | 📦 | **APK manager** | Import Stardew Valley APKs (or use "Open with" from a file manager), add your own description and notes, see each one's version, and switch the active APK or go back to the store install. |
 | 🎮 | **One-tap launch** | Patches and launches the game with SMAPI in a single press. |
 | 🧩 | **Mod Manager** | Enable/disable, sort, search and delete mods. Edit `config.json` with a built-in tree editor. |
+| 💾 | **Save Manager** | Import saves from `.zip`/`.rar`, export them as `.zip`, and see each farm's type, season, gold and playtime. |
 | 📜 | **Log viewer** | Severity filters, paged view and **one-click upload to [smapi.io/log](https://smapi.io/log)**. |
 | ⬇️ | **SMAPI updates** | Check, download and reinstall the latest SMAPI without uninstalling anything. |
 | 🔄 | **Launcher updates** | Built-in checker tells you when a newer release of this fork is available. |
