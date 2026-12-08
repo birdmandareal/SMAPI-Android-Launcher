@@ -15,7 +15,7 @@ public class GameInfoCard : InfoCard
 
     readonly TextView _newVersionBadge;
     readonly TextView _latestVersion;
-    readonly LinearLayout _actions;
+    readonly ViewGroup _actions;
     readonly Button _checkButton;
     UpdateState _state;
 
@@ -24,10 +24,9 @@ public class GameInfoCard : InfoCard
         var installed = GameApkTool.IsInstalled;
 
         var status = AddHeader("Launcher & Game");
-        SetStatus(status, installed, "Installed", "Missing");
-
+        SetStatus(status, installed, L10nTool.T("Installed"), L10nTool.T("Missing"));
         _newVersionBadge = AddHeaderBadge(status);
-        _newVersionBadge.Text = "New Version";
+        _newVersionBadge.Text = L10nTool.T("New Version");
         _newVersionBadge.SetTextColor(LauncherTheme.Parse(LauncherTheme.TextOnPrimaryHex));
         if (_newVersionBadge.Background is GradientDrawable badgeBg)
             badgeBg.SetColor(LauncherTheme.Parse(LauncherTheme.UpdateButtonHex));
@@ -51,11 +50,14 @@ public class GameInfoCard : InfoCard
         apkActions.AddView(CreateActionButton("Manage APKs", (s, e) => LauncherActivity.Instance?.ShowApkManager(), primary: false));
         Content.AddView(apkActions);
 
-        _actions = new LinearLayout(Context) { Orientation = Orientation.Horizontal };
-        _actions.SetGravity(GravityFlags.CenterHorizontal);
-        _actions.SetPadding(0, UI.Dp(Context, 16), 0, 0);
-        _checkButton = CreateActionButton("Check Update", OnClickCheck, primary: false);
-        _actions.AddView(_checkButton);
+        _actions = new ActionFlowRow(Context) { CenterChildren = true };
+        _actions.SetPadding(0, UI.Dp(Context, 8), 0, 0);
+        _checkButton = CreateActionButton(L10nTool.T("Check Update"), OnClickCheck, primary: false);
+        _actions.AddView(_checkButton, new ViewGroup.MarginLayoutParams(
+            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = UI.Dp(Context, 8)
+        });
         Content.AddView(_actions);
 
         SetState(UpdateState.Idle);
@@ -134,24 +136,24 @@ public class GameInfoCard : InfoCard
         switch (state)
         {
             case UpdateState.Checking:
-                text = "Checking…";
+                text = L10nTool.T("Checking…");
                 backgroundHex = LauncherTheme.SurfaceVariantHex;
                 textHex = LauncherTheme.TextSecondaryHex;
                 enabled = false;
                 break;
             case UpdateState.CanUpdate:
-                text = "Download";
+                text = L10nTool.T("Download");
                 backgroundHex = LauncherTheme.UpdateButtonHex;
                 textHex = LauncherTheme.TextOnPrimaryHex;
                 break;
             case UpdateState.Latest:
-                text = "Latest";
+                text = L10nTool.T("Latest");
                 backgroundHex = LauncherTheme.SurfaceVariantHex;
                 textHex = LauncherTheme.TextSecondaryHex;
                 enabled = false;
                 break;
             default:
-                text = "Check Update";
+                text = L10nTool.T("Check Update");
                 backgroundHex = LauncherTheme.SurfaceVariantHex;
                 textHex = LauncherTheme.TextPrimaryHex;
                 break;

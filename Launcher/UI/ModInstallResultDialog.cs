@@ -12,8 +12,8 @@ using Orientation = Android.Widget.Orientation;
 namespace Launcher.UI;
 
 /// <summary>
-/// สรุปผลติดตั้ง mod: จัดกลุ่มตาม zip ต้นทาง — zip ที่มีหลาย mod (mod pack) มีหัวข้อชื่อไฟล์
-/// zip ที่มี mod เดียวแสดงแค่ชื่อ + version สีทั้งหมดมาจาก <see cref="LauncherTheme"/> ตามธีมที่เลือก
+/// สรุปผลติดตั้ง mod: จัดกลุ่มตาม archive ต้นทาง (zip/rar) — ไฟล์ที่มีหลาย mod (mod pack) มีหัวข้อชื่อไฟล์
+/// ไฟล์ที่มี mod เดียวแสดงแค่ชื่อ + version สีทั้งหมดมาจาก <see cref="LauncherTheme"/> ตามธีมที่เลือก
 /// </summary>
 internal sealed class ModInstallResultDialog : Dialog
 {
@@ -56,9 +56,9 @@ internal sealed class ModInstallResultDialog : Dialog
             failures.Count > 0 ? LauncherTheme.StatusErrorTextHex : LauncherTheme.TextSecondaryHex));
         subtitle.SetPadding(0, UI.Dp(activity, 4), 0, 0);
 
-        var summary = $"{Plural(results.Count + failures.Count, "zip")} · {Plural(totalMods, "mod")}";
+        var summary = $"{Count(results.Count + failures.Count, "file")} · {Count(totalMods, "mod")}";
         if (failures.Count > 0)
-            summary += $" · {failures.Count} failed";
+            summary += " · " + string.Format("{0} failed", failures.Count);
         subtitle.Text = summary;
         card.AddView(subtitle);
 
@@ -195,7 +195,7 @@ internal sealed class ModInstallResultDialog : Dialog
         { TopMargin = topMargin };
     }
 
-    static string Plural(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+    static string Count(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
     public override void Show()
     {

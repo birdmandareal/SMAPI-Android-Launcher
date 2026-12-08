@@ -31,8 +31,8 @@ internal static class ShortcutTool
         }
 
         var shortcut = new ShortcutInfo.Builder(context, PlayGameShortcutId)
-            .SetShortLabel("Play Game")
-            .SetLongLabel("Play Game")
+            .SetShortLabel(L10nTool.T("Play Game"))
+            .SetLongLabel(L10nTool.T("Play Game"))
             .SetIcon(Icon.CreateWithResource(context, Resource.Drawable.ic_shortcut))
             .SetIntent(AdbExtraTool.CreateStartGameIntent(context))
             .Build();

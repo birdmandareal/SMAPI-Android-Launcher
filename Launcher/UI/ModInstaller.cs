@@ -1,4 +1,5 @@
-﻿using Newtonsoft.Json.Linq;
+﻿using Android.App;
+using Newtonsoft.Json.Linq;
 using Launcher.Tool;
 using System;
 using System.Collections.Generic;
@@ -62,32 +63,22 @@ internal static class ModInstaller
         return true;
     }
 
-    //Install Mod Zip Single, Pack Mods
-    public static ModInstallResult InstallModPackZip(string zipFilePath, ZipArchive zip)
-    {
-        //extract mod
-        ExtractModZipFile(zipFilePath, zip, ModTool.ModsDir);
-
-        var result = new ModInstallResult { ZipFileName = Path.GetFileName(zipFilePath) };
-        foreach (var entry in zip.Entries.Where(entry => entry.Name == ModTool.ManifiestFileName))
-            result.Mods.Add(ReadModNameVersion(entry));
-
-        return result;
-    }
-
-    static (string Name, string Version) ReadModNameVersion(ZipArchiveEntry entry)
-    {
-        var manifest = JObject.Parse(ReadManifest(entry));
-        return (
-            manifest["Name"]?.ToString() ?? "(unknown)",
-            manifest["Version"]?.ToString() ?? "?");
-    }
     public static async void OnClickInstallMod(Action OnInstalledCallback = null)
     {
+        InstallDebug.Log("install: tap");
         try
         {
             var files = await FilePickerTool.PickZipFiles();
-            if (files is null || files.Count == 0)
+            InstallDebug.Log($"install: picker returned {(files is null ? "null" : files.Count + " file(s)")}");
+
+            if (files is null)
+            {
+                // null = permission/provider/copy error (ยกเลิกจะได้ list ว่าง)
+                InstallDebug.ShowDialog("Install Debug — no file received");
+                return;
+            }
+
+            if (files.Count == 0)
                 return;
 
             TaskTool.Run(LauncherActivity.Instance, () =>
@@ -98,6 +89,7 @@ internal static class ModInstaller
         }
         catch (Exception ex)
         {
+            InstallDebug.Log("install: failed: " + ex);
             ErrorDialogTool.Show(ex);
         }
     }
@@ -122,6 +114,7 @@ internal static class ModInstaller
     /// Runs inside a TaskTool task; the zip files are temporary copies and are deleted afterwards.</summary>
     public static void InstallModZips(List<string> files, Action onInstalledCallback)
     {
+        InstallDebug.Log($"install: starting {files.Count} file(s)");
         TaskTool.SetTitle("Installing Mods");
         var results = new List<ModInstallResult>();
         var failures = new List<string>();
@@ -130,16 +123,19 @@ internal static class ModInstaller
         {
             var file = files[i];
             var fileName = Path.GetFileName(file);
+            InstallDebug.Log($"install: [{i + 1}/{files.Count}] {fileName}");
             TaskTool.NewLine($"[{i + 1}/{files.Count}] {fileName}");
             TaskTool.SetProgress(i * 100 / files.Count);
 
             try
             {
-                results.Add(InstallModZip(file));
+                results.Add(InstallModFile(file));
+                InstallDebug.Log($"install: installed {fileName}");
             }
             catch (Exception ex)
             {
                 failures.Add($"{fileName}: {ex.Message}");
+                InstallDebug.Log($"install: failed {fileName}: {ex.GetType().Name}: {ex.Message}");
                 TaskTool.NewLine("Failed: " + ex.Message);
             }
             finally
@@ -150,7 +146,11 @@ internal static class ModInstaller
         }
 
         TaskTool.SetProgress(100);
-        TaskTool.NewLine($"Done: {results.Count} installed, {failures.Count} failed");
+        TaskTool.NewLine(string.Format("Done: {0} installed, {1} failed",
+                results.Count, failures.Count));
+        InstallDebug.Log($"install: done, {results.Count} installed, {failures.Count} failed");
+        foreach (var failure in failures)
+            InstallDebug.Log("install: " + failure);
 
         // ปิด progress ก่อนแล้วค่อยสรุปผล ไม่ให้ dialog ซ้อนกัน
         TaskTool.CloseBusyDialog();
@@ -161,57 +161,83 @@ internal static class ModInstaller
         });
     }
 
-    static ModInstallResult InstallModZip(string filePath)
+    /// <summary>แตก archive ลง cache ก่อน เพื่อรู้ชื่อโฟลเดอร์จริงและ UniqueID แล้วค่อยวางลง Mods</summary>
+    static ModInstallResult InstallModFile(string filePath)
     {
-        using var zip = ZipFile.OpenRead(filePath);
-        var manifestEntires = zip.Entries
-            .Where(entry => entry.Name == ModTool.ManifiestFileName).ToArray();
+        var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        if (ext is not (".rar" or ".zip"))
+            throw new Exception("Unsupported file type: " + Path.GetExtension(filePath));
 
-        if (manifestEntires.Length == 0)
-            throw new Exception("Not found manifest.json");
+        var staging = Path.Combine(Application.Context.CacheDir.AbsolutePath, "mod_install");
+        if (Directory.Exists(staging))
+            Directory.Delete(staging, true);
+        Directory.CreateDirectory(staging);
 
-        //mod pack: หลาย manifest ใน zip เดียว
-        if (manifestEntires.Length > 1)
-            return InstallModPackZip(filePath, zip);
-
-        //try unpack into mods dir
-        var manifestJson = JObject.Parse(ReadManifest(manifestEntires[0]));
-        // manifest.json at the zip root: the mod files are not inside a folder, so give them one
-        var outputDir = manifestEntires[0].FullName == ModTool.ManifiestFileName
-            ? Path.Combine(ModsDirPath, Path.GetFileNameWithoutExtension(filePath))
-            : ModsDirPath;
-        ExtractModZipFile(Path.GetFileName(filePath), zip, outputDir);
-
-        return new ModInstallResult
+        try
         {
-            ZipFileName = Path.GetFileName(filePath),
-            Mods =
-            {
-                (manifestJson["Name"]?.ToString() ?? "(unknown)",
-                 manifestJson["Version"]?.ToString() ?? "?"),
-            },
-        };
-    }
-    public static void ExtractModZipFile(string zipFilePath, ZipArchive zip, string outputDir)
-    {
-        //fix bug
-        //if you have file with name == zip.fileNameWithoutExtension
-        //example exist file "SpaceCore" 
-        var fileNameNoExtens = new FileInfo(zipFilePath).Name.Replace(".zip", "");
-        var checkFileExist = Path.Combine(outputDir, fileNameNoExtens);
-        if (File.Exists(checkFileExist))
-            File.Delete(checkFileExist);
+            // SharpCompress อ่านได้ทั้ง zip และ rar (BCL อ่าน rar ไม่ได้)
+            FileTool.ExtractArchiveTo(filePath, staging);
 
-        zip.ExtractToDirectory(outputDir, true);
-    }
-    public static string ReadManifest(ZipArchiveEntry entry)
-    {
-        string result;
-        using (StreamReader reader = new StreamReader(entry.Open()))
-        {
-            result = reader.ReadToEnd();
+            var manifestFiles = new List<string>();
+            ModTool.FindManifestFile(staging, manifestFiles);
+            if (manifestFiles.Count == 0)
+                throw new Exception("Not found manifest.json");
+
+            // mod pack: หลาย manifest ใน archive เดียวกันนับเป็นหลายม็อด
+            var archiveName = Path.GetFileNameWithoutExtension(filePath);
+            var result = new ModInstallResult { ZipFileName = Path.GetFileName(filePath) };
+            foreach (var manifestFile in manifestFiles)
+                result.Mods.Add(InstallStagedMod(manifestFile, staging, archiveName));
+
+            return result;
         }
-        return result;
+        finally
+        {
+            Directory.Delete(staging, true);
+        }
+    }
+
+    /// <summary>วางม็อดจาก staging ลง Mods: ถ้ามี UniqueID เดิมอยู่แล้ว (รวมตัวที่ disable ซึ่งมี "." นำหน้า) เขียนทับโฟลเดอร์เดิม</summary>
+    static (string Name, string Version) InstallStagedMod(string manifestFile, string staging, string archiveName)
+    {
+        var modDir = Path.GetDirectoryName(manifestFile);
+        // manifest อยู่รากของ archive: ไม่มีชื่อโฟลเดอร์ ใช้ชื่อ archive แทน
+        var folderName = modDir == staging ? archiveName : Path.GetFileName(modDir);
+
+        var manifest = JObject.Parse(File.ReadAllText(manifestFile));
+        var target = FindInstalledModFolder(manifest["UniqueID"]?.ToString())
+            ?? Path.Combine(ModsDirPath, folderName);
+        FileTool.CopyDirectory(modDir, target);
+
+        return (
+            manifest["Name"]?.ToString() ?? "(unknown)",
+            manifest["Version"]?.ToString() ?? "?");
+    }
+
+    /// <summary>หา folder ม็อดที่มี UniqueID ตรงกัน (ค้นทั้ง Mods และ folder ที่ disable แล้ว)</summary>
+    static string FindInstalledModFolder(string uniqueId)
+    {
+        if (string.IsNullOrEmpty(uniqueId))
+            return null;
+
+        var manifestFiles = new List<string>();
+        ModTool.FindManifestFile(ModsDirPath, manifestFiles);
+        var manifestFile = manifestFiles.FirstOrDefault(file =>
+            string.Equals(ReadUniqueId(file), uniqueId, StringComparison.OrdinalIgnoreCase));
+
+        return manifestFile is null ? null : Path.GetDirectoryName(manifestFile);
+    }
+
+    static string ReadUniqueId(string manifestFile)
+    {
+        try
+        {
+            return JObject.Parse(File.ReadAllText(manifestFile))["UniqueID"]?.ToString();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
     internal static bool TryDeleteMod(string folderPath, bool cleaupParentFolder = false)
     {

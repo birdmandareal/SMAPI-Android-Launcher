@@ -1,6 +1,5 @@
 using Android.App;
 using Launcher.Tool;
-using SharpCompress.Archives;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -142,7 +141,8 @@ internal static class SaveManagerTool
         }
 
         TaskTool.SetProgress(100);
-        TaskTool.NewLine($"Done: {imported.Distinct().Count()} saves, {failures.Count} failed");
+        TaskTool.NewLine(string.Format("Done: {0} saves, {1} failed",
+                imported.Distinct().Count(), failures.Count));
         TaskTool.CloseBusyDialog();
 
         TaskTool.RunMainThread(() =>
@@ -179,7 +179,7 @@ internal static class SaveManagerTool
                     name = archiveName;
 
                 name = SanitizeName(name);
-                CopyDirectory(saveDir, Path.Combine(savesRoot, name));
+                FileTool.CopyDirectory(saveDir, Path.Combine(savesRoot, name));
                 imported.Add(name);
             }
 
@@ -205,46 +205,9 @@ internal static class SaveManagerTool
         return result;
     }
 
-    /// <summary>zip ใช้ BCL ได้ แต่ rar ต้อง SharpCompress — เลยใช้ extractor เดียวรองรับทั้งสอง</summary>
-    static void ExtractArchive(string archivePath, string staging)
-    {
-        using var archive = ArchiveFactory.OpenArchive(archivePath);
-        foreach (var entry in archive.Entries)
-        {
-            if (entry.IsDirectory)
-                continue;
-
-            var destPath = SafeJoin(staging, entry.Key);
-            FileTool.MakeSureFilePath(destPath);
-            using var input = entry.OpenEntryStream();
-            using var output = File.Create(destPath);
-            input.CopyTo(output);
-        }
-    }
-
-    /// <summary>กัน path traversal จากชื่อ entry ใน archive ที่ผู้ใช้ pick มา (trust boundary)</summary>
-    static string SafeJoin(string root, string relativePath)
-    {
-        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar)
-            + Path.DirectorySeparatorChar;
-        var dest = Path.GetFullPath(Path.Combine(root, relativePath.Replace('\\', '/')));
-
-        if (dest.StartsWith(rootFull, StringComparison.Ordinal) is false)
-            throw new InvalidDataException("Unsafe archive entry: " + relativePath);
-
-        return dest;
-    }
-
-    static void CopyDirectory(string sourceDir, string targetDir)
-    {
-        FileTool.MakeSureDirectory(targetDir);
-
-        foreach (var file in Directory.GetFiles(sourceDir))
-            File.Copy(file, Path.Combine(targetDir, Path.GetFileName(file)), true);
-
-        foreach (var dir in Directory.GetDirectories(sourceDir))
-            CopyDirectory(dir, Path.Combine(targetDir, Path.GetFileName(dir)));
-    }
+    /// <summary>zip ใช้ BCL ได้ แต่ rar ต้อง SharpCompress — helper ร่วมอยู่ใน FileTool</summary>
+    static void ExtractArchive(string archivePath, string staging) =>
+        FileTool.ExtractArchiveTo(archivePath, staging);
 
     static string SanitizeName(string name)
     {
@@ -309,7 +272,8 @@ internal static class SaveManagerTool
     {
         var names = imported.Distinct().ToList();
         var summary = new StringBuilder();
-        summary.AppendLine($"Successfully imported {names.Count} save(s)");
+        summary.AppendLine(string.Format(
+            "Successfully imported {0} save(s)", names.Count));
         for (int i = 0; i < names.Count; i++)
             summary.AppendLine($"[{i + 1}] {names[i]}");
 
@@ -369,8 +333,9 @@ internal static class SaveManagerTool
             TaskTool.SetProgress((i + 1) * 100 / files.Length);
         }
 
-        TaskTool.NewLine($"Done: {files.Length} files");
-        TaskTool.RunMainThread(() => ToastNotifyTool.Notify("Exported " + save.Name + ".zip"));
+        TaskTool.NewLine(string.Format("Done: {0} files", files.Length));
+        TaskTool.RunMainThread(() => ToastNotifyTool.Notify(string.Format(
+            "Exported {0}", save.Name + ".zip")));
     }
 
     public static void RemoveEmergencySaveFile()

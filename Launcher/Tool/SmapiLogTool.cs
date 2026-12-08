@@ -83,7 +83,7 @@ internal static class SmapiLogTool
         string logFilePath = GetLogFilePath();
         if (File.Exists(logFilePath) is false)
         {
-            ErrorDialogTool.Show(new Exception($"Not found file {logFilePath}"), "SMAPI Log Error");
+            ErrorDialogTool.Show(new Exception(string.Format("Not found file {0}", logFilePath)), "SMAPI Log Error");
             return;
         }
 
@@ -132,9 +132,9 @@ internal static class SmapiLogTool
         await Clipboard.SetTextAsync("");
 
         var clipboardString = new StringBuilder();
-        clipboardString.AppendLine($"### SMAPI Log Latest");
+        clipboardString.AppendLine("### SMAPI Log Latest");
         clipboardString.AppendLine($"> ## [Click Link Log Here]({logUrl})");
-        clipboardString.AppendLine($"### Current App Info");
+        clipboardString.AppendLine("### Current App Info");
         clipboardString.AppendLine($"> Game {GameApkTool.CurrentGameVersion}");
         var appBuildCode = ApkTool.LauncherBuildCode;
         clipboardString.AppendLine($"> Launcher {ApkTool.AppVersion} - {appBuildCode}");

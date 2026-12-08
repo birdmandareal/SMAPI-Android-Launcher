@@ -1,4 +1,4 @@
-using _Microsoft.Android.Resource.Designer;
+﻿using _Microsoft.Android.Resource.Designer;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
@@ -16,6 +16,7 @@ using Launcher.Tool;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading.Tasks;
 using Xamarin.Essentials;
 using static Android.Provider.DocumentsContract;
 
@@ -23,7 +24,7 @@ using static Android.Provider.DocumentsContract;
 namespace Launcher.UI;
 
 [Activity(
-    Label = "SMAPI Launcher",
+    Label = "@string/app_name",
     MainLauncher = true,
     Theme = "@style/Theme.SMAPILauncher",
     AlwaysRetainTaskState = true,
@@ -51,6 +52,7 @@ public class LauncherActivity : AppCompatActivity
     {
         Instance = this;
         base.OnCreate(savedInstanceState);
+        InstallDebug.Log("app: onCreate");
 
         // เปิดจากไอคอน = session ใหม่ (Home/recents ไม่มาทาง OnCreate). ถ้า process นี้เคยรันเกม
         // ไปแล้วต้อง restart process: SMAPI/Stardew init ซ้ำใน process เดิมไม่ได้ (ItemRegistry duplicate)
@@ -62,6 +64,7 @@ public class LauncherActivity : AppCompatActivity
 
         Platform.Init(this, savedInstanceState);
         ActivityTool.Init(this);
+        L10nTool.Init();
 
         //assert
         AssertRequirement();
@@ -111,10 +114,31 @@ public class LauncherActivity : AppCompatActivity
     {
         GameApkImporter.Imported -= OnGameApkImported;
         IncomingFileRouter.ModsInstalled -= OnModsInstalled;
+        InstallDebug.Log("app: onDestroy");
 #if DEBUG
         UnregisterMcpReceiver();
 #endif
         base.OnDestroy();
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        InstallDebug.Log("app: onResume");
+
+        if (FilePickerTool.HasPending is false)
+            return;
+
+        // กลับมาจาก picker แล้วแต่ยังไม่มี onActivityResult = provider/OEM ไม่ส่งผลกลับมา
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1500);
+            if (FilePickerTool.HasPending is false)
+                return;
+
+            InstallDebug.Log("pick: resumed while picker still pending — result never delivered");
+            InstallDebug.ShowDialog("Install Debug — picker result not delivered");
+        });
     }
 
     private void SetDarkMode()
@@ -179,7 +203,6 @@ public class LauncherActivity : AppCompatActivity
     public const int HomeId = 1;
     public const int ModManagerId = 2;
     public const int LogPageId = 3;
-    public const int ContactPageId = 4;
     public const int SettingsPageId = 5;
     public const int SaveManagerId = 6;
 
@@ -191,9 +214,8 @@ public class LauncherActivity : AppCompatActivity
     private ModManagerPage _modPage = null!;
     private SaveManagerPage _savePage = null!;
     private LogPage _logPage = null!;
-    private ContactPage _contactPage = null!;
     private SettingsPage _settingsPage = null!;
-    private ModConfigPage _configPage = null!;
+    private ModJsonEditorPage _jsonEditorPage = null!;
     private GameApkManagerPage _apkPage = null!;
     private LinearLayout _nav = null!;
     private LinearLayout _navContainer = null!;
@@ -211,18 +233,16 @@ public class LauncherActivity : AppCompatActivity
         _modPage = new ModManagerPage(this);
         _savePage = new SaveManagerPage(this);
         _logPage = new LogPage(this);
-        _contactPage = new ContactPage(this);
         _settingsPage = new SettingsPage(this);
         _container.AddView(_homePage);
         _container.AddView(_modPage);
         _container.AddView(_savePage);
         _container.AddView(_logPage);
-        _container.AddView(_contactPage);
         _container.AddView(_settingsPage);
 
         // sub-page: เพิ่มเป็นตัวสุดท้ายเพื่อให้วาดทับหน้าที่ถูกซ่อนอยู่
-        _configPage = new ModConfigPage(this) { Visibility = ViewStates.Gone };
-        _container.AddView(_configPage);
+        _jsonEditorPage = new ModJsonEditorPage(this) { Visibility = ViewStates.Gone };
+        _container.AddView(_jsonEditorPage);
         _apkPage = new GameApkManagerPage(this) { Visibility = ViewStates.Gone };
         _container.AddView(_apkPage);
 
@@ -231,12 +251,11 @@ public class LauncherActivity : AppCompatActivity
         _nav = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         _nav.SetBackgroundColor(LauncherTheme.Parse(LauncherTheme.NavBarBackgroundHex));
         _nav.SetPadding(0, UI.Dp(this, 4), 0, UI.Dp(this, 4));
-        AddNavItem(HomeId, Resource.Drawable.ic_nav_home, "Home");
-        AddNavItem(ModManagerId, Resource.Drawable.ic_nav_mods, "Mods");
-        AddNavItem(SaveManagerId, Resource.Drawable.ic_nav_save, "Saves");
-        AddNavItem(LogPageId, Resource.Drawable.ic_nav_log, "Log");
-        AddNavItem(ContactPageId, Resource.Drawable.ic_nav_network, "Social");
-        AddNavItem(SettingsPageId, Resource.Drawable.ic_nav_settings, "Settings");
+        AddNavItem(HomeId, Resource.Drawable.ic_nav_home, L10nTool.T("Home"));
+        AddNavItem(ModManagerId, Resource.Drawable.ic_nav_mods, L10nTool.T("Mods"));
+        AddNavItem(LogPageId, Resource.Drawable.ic_nav_log, L10nTool.T("Log"));
+        AddNavItem(SaveManagerId, Resource.Drawable.ic_nav_save, L10nTool.T("Saves"));
+        AddNavItem(SettingsPageId, Resource.Drawable.ic_nav_settings, L10nTool.T("Settings"));
 
         // เส้นคั่นบาง ๆ ระหว่าง content กับ bottom nav
         var navDivider = new View(this);
@@ -263,7 +282,7 @@ public class LauncherActivity : AppCompatActivity
         {
             WindowCompat.SetDecorFitsSystemWindows(Window, false);
             ViewCompat.SetOnApplyWindowInsetsListener(root, new SystemBarInsetListener(
-                root, _nav, UI.Dp(this, 4), _configPage, _apkPage));
+                root, _nav, UI.Dp(this, 4), _jsonEditorPage, _apkPage));
         }
 
         // run first page
@@ -355,14 +374,13 @@ public class LauncherActivity : AppCompatActivity
             _apkPage.Visibility = ViewStates.Gone;
             RebuildHomePage();
         }
-        _configPage.Visibility = ViewStates.Gone;
+        _jsonEditorPage.Visibility = ViewStates.Gone;
         _navContainer.Visibility = ViewStates.Visible;
 
         _homePage.Visibility = itemId == HomeId ? ViewStates.Visible : ViewStates.Gone;
         _modPage.Visibility = itemId == ModManagerId ? ViewStates.Visible : ViewStates.Gone;
         _savePage.Visibility = itemId == SaveManagerId ? ViewStates.Visible : ViewStates.Gone;
         _logPage.Visibility = itemId == LogPageId ? ViewStates.Visible : ViewStates.Gone;
-        _contactPage.Visibility = itemId == ContactPageId ? ViewStates.Visible : ViewStates.Gone;
         _settingsPage.Visibility = itemId == SettingsPageId ? ViewStates.Visible : ViewStates.Gone;
 
         if (itemId == LogPageId)
@@ -381,7 +399,6 @@ public class LauncherActivity : AppCompatActivity
             ModManagerId => "mods",
             SaveManagerId => "saves",
             LogPageId => "log",
-            ContactPageId => "contact",
             SettingsPageId => "settings",
             _ => "home",
         };
@@ -407,19 +424,19 @@ public class LauncherActivity : AppCompatActivity
     }
 
     /// <summary>เปิดหน้าแก้ JSON ของ mod (sub-page ของแท็บ Mods)</summary>
-    public void ShowModConfig(ModInfo mod)
+    public void ShowModJsonEditor(ModInfo mod)
     {
-        ShowConfigPage();
-        _configPage.Open(mod);
+        ShowJsonEditorPage();
+        _jsonEditorPage.Open(mod);
     }
 
     /// <summary>เปิด editor ของไฟล์ JSON ตาม path ตรง ๆ (ใช้โดย McpDebugReceiver)</summary>
-    public bool ShowConfigFile(string filePath)
+    public bool ShowJsonFileEditor(string filePath)
     {
-        if (!_configPage.OpenFile(filePath))
+        if (!_jsonEditorPage.OpenFile(filePath))
             return false;
 
-        ShowConfigPage();
+        ShowJsonEditorPage();
         return true;
     }
 
@@ -472,11 +489,11 @@ public class LauncherActivity : AppCompatActivity
             IncomingFileRouter.Handle(this, intent);
     }
 
-    void ShowConfigPage()
+    void ShowJsonEditorPage()
     {
         SelectNavItem(ModManagerId);
         _modPage.Visibility = ViewStates.Gone;
-        _configPage.Visibility = ViewStates.Visible;
+        _jsonEditorPage.Visibility = ViewStates.Visible;
         _navContainer.Visibility = ViewStates.Gone;
         CurrentPageName = "mod-config";
     }
@@ -489,9 +506,9 @@ public class LauncherActivity : AppCompatActivity
             return;
         }
 
-        if (_configPage.Visibility == ViewStates.Visible)
+        if (_jsonEditorPage.Visibility == ViewStates.Visible)
         {
-            if (_configPage.HandleBack())
+            if (_jsonEditorPage.HandleBack())
                 return;
 
             // อยู่โหมด list แล้ว → กลับแท็บ Mods
@@ -524,15 +541,15 @@ public class LauncherActivity : AppCompatActivity
             TaskTool.NewLine("Checking game version");
             if (GameApkTool.IsGameVersionSupport is false)
             {
-                TaskTool.Fail("Game version " + GameApkTool.CurrentGameVersion
-                    + " is not supported. Please update Stardew Valley.");
+                TaskTool.Fail(L10nTool.T("Game version ") + GameApkTool.CurrentGameVersion
+                    + L10nTool.T(" is not supported. Please update Stardew Valley."));
                 return;
             }
 
             TaskTool.NewLine("Checking SMAPI installation");
             if (SMAPIInstaller.IsInstalled is false)
             {
-                TaskTool.Fail("SMAPI is not installed. Install SMAPI from the SMAPI card first.");
+                TaskTool.Fail(L10nTool.T("SMAPI is not installed. Install SMAPI from the SMAPI card first."));
                 return;
             }
 

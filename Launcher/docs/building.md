@@ -8,8 +8,8 @@ The SMAPI Loader extracts game assemblies from the Stardew Valley APK, applies H
 
 - .NET 9 SDK (Microsoft distribution, not distro-packaged)
 - Android SDK (e.g. via Android Studio)
-- JDK 17 (required by Android build tooling)
-- Game DLLs from Stardew Valley APK (see [SMAPI building guide](../../../SMAPI-Android-1.6/docs/building.md))
+- JDK 17 or newer (21 is supported; `tools.cmd` prefers the newest installed)
+- Game DLLs from Stardew Valley APK (see the [SMAPI repository docs](../../../SMAPI-Android-1.6/docs/README.md))
 - Custom Mono runtime with reflection access patches (see step 2)
 - .NET 9-compatible Harmony/MonoMod libraries (see step 3)
 
@@ -58,17 +58,22 @@ cp SharedLibs/native/arm64-v8a/libmonosgen-2.0.so \
    ~/.dotnet/packs/Microsoft.NETCore.App.Runtime.Mono.android-arm64/9.0.14/runtimes/android-arm64/native/libmonosgen-2.0.so
 ```
 
-Adjust the version path (`9.0.14`) to match your installed runtime pack version. Find it with:
+The runtime pack version **must be `9.0.14`**. The custom `libmonosgen-2.0.so` in `SharedLibs/` is
+built for that exact runtime; replacing the native library of any other pack version (9.0.x or 10.x)
+crashes the game at startup. Check what is installed with:
 
 ```bash
 ls ~/.dotnet/packs/Microsoft.NETCore.App.Runtime.Mono.android-arm64/
 ```
- 
+
 ### Windows equivalent path
 
 ```
-%USERPROFILE%\.dotnet\packs\Microsoft.NETCore.App.Runtime.Mono.android-arm64\9.0.14\runtimes\android-arm64\native\libmonosgen-2.0.so
+%LOCALAPPDATA%\Microsoft\dotnet\packs\Microsoft.NETCore.App.Runtime.Mono.android-arm64\9.0.14\runtimes\android-arm64\native\libmonosgen-2.0.so
 ```
+
+`dotnet-install.ps1` installs under `%LOCALAPPDATA%\Microsoft\dotnet`. If you used the official
+installer instead, the SDK and packs live under `C:\Program Files\dotnet` — adjust the root to match.
 
 ## 3. Harmony and MonoMod Libraries
 
@@ -105,7 +110,7 @@ rm -f SharedLibs/MonoMod.RuntimeDetour.dll
 
 The loader references `MonoGame.Framework.dll`, `StardewValley.dll`, and `StardewValley.GameData.dll` from the SMAPI project's `src/DependenciesDll/` directory. These must be extracted from the Stardew Valley APK first.
 
-See the [SMAPI extract-game-dlls guide](../../../SMAPI-Android-1.6/docs/extract-game-dlls.md) for instructions.
+Extract them from the game APK before building (the game APK lives on the device; `adb pull` it first).
 
 The csproj references them at:
 
@@ -125,7 +130,7 @@ Ensure these files exist before building.
 ~/.dotnet/dotnet build Launcher/Launcher.csproj \
     -c Release \
     -p:AndroidSdkDirectory=$HOME/Android/Sdk \
-    -p:JavaSdkDirectory=/usr/lib/jvm/java-17-temurin-jdk
+    -p:JavaSdkDirectory=/usr/lib/jvm/<jdk-17-or-newer>
 ```
 
 ### Windows
@@ -134,7 +139,7 @@ Ensure these files exist before building.
 dotnet build Launcher\Launcher.csproj `
     -c Release `
     -p:AndroidSdkDirectory="%LOCALAPPDATA%\Android\Sdk" `
-    -p:JavaSdkDirectory="C:\Program Files\Eclipse Adoptium\jdk-17.0.13.11-hotspot"
+    -p:JavaSdkDirectory="C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot"
 ```
 
 ### Windows helper script
@@ -143,7 +148,7 @@ On Windows, `tools.cmd` auto-detects the Android SDK and JDK and wraps the commo
 
 ```bat
 tools.cmd build dev        :: fast dev build (arm64, assemblies embedded, DEBUG on)
-tools.cmd build release    :: publish build
+tools.cmd build release    :: Release build (build-release.cmd copies the versioned APK to Artifacts\)
 tools.cmd install dev      :: install the existing Dev APK
 tools.cmd install release  :: install the existing Release APK
 tools.cmd dev              :: build Dev, then install it
@@ -187,18 +192,35 @@ Prebuilt binaries from Microsoft and Google won't run on NixOS without `nix-ld`.
 ### Dev build behavior
 
 A Dev APK runs the game normally: *Play Game* clones the game files, applies the Harmony patches and
-launches SMAPI exactly like a Release build. `DEBUG` only adds the debug-only adb command bridge
-(`McpDebugReceiver`), so gameplay can be tested on a Dev build without a separate Release install.
+launches SMAPI exactly like a Release build. `DEBUG` adds the debug-only adb command bridge
+(`McpDebugReceiver`) and the " (Debug Mode)" window-title marker, so gameplay can be tested on a Dev
+build without a separate Release install.
 
-### Dev build speed
+### Assembly store settings (do not change)
 
-The Dev config sets `AndroidEnableAssemblyCompression=False` in the csproj: the assembly-store blob is
-then deflated once by APK packaging instead of being compressed internally first. The APK size is
-unchanged (~36 MB) and the store reader (`Xamarin.Android.AssemblyStore`, also used for the app's own
-APK) supports both compressed and uncompressed stores.
+Keep both of these at the SDK defaults (`True`). Never set either to `False`:
 
-Measured on this machine: full Dev build ~51 s, incremental Dev build after editing one file ~17 s
-(was ~22 s before this setting).
+| Property | Required | SDK default |
+|----------|----------|-------------|
+| `AndroidUseAssemblyStore` | `True` | `True` |
+| `AndroidEnableAssemblyCompression` | `True` | `True` |
+
+Why:
+
+- **`AndroidEnableAssemblyCompression=False` crashes the app at startup.** The custom
+  `libmonosgen-2.0.so` (unrestricted-reflection build, see step 2) cannot read an uncompressed
+  assembly store. The APK still builds, but launching it aborts in `mono_runtime_class_init_full`
+  with `FileNotFoundException: System.Private.CoreLib`. A quick tell: the
+  `libassemblies.*.blob.so` contains zero `XALZ` entries instead of one per assembly.
+- **`AndroidUseAssemblyStore=False` breaks every mod.** The launcher's own assemblies are then
+  packed as `lib/{abi}/lib_<name>.dll.so` instead of one `libassemblies.*.blob.so`.
+  `GameAssemblyManager.VerifyAssemblies` only reads the assembly store, so the BCL, MonoGame and
+  Mono.Cecil DLLs are never refreshed in `Stardew Assemblies`. SMAPI's Cecil resolver then can't
+  resolve mod references and logs `Broken code in <file>.dll: reference to ... (no such method)`
+  for Content Patcher and most other mods.
+
+A compressed store is slower to package than an uncompressed one, but the difference is small next to
+the build itself. `EmbedAssembliesIntoApk=True` in the Dev config is fine and stays.
 
 ### Build output
 
@@ -209,6 +231,15 @@ Launcher/bin/Release/net9.0-android/abc.smapi.gameloader.birdy-Signed.apk
 ```
 
 (`Dev` builds land in `Launcher/bin/Dev/net9.0-android/` instead.)
+
+`build-dev.cmd` and `build-release.cmd` also copy the APK to a versioned file for distribution:
+
+```
+Artifacts/<Config>/SMAPI-Launcher-<version>-<buildCode>-<Debug|Release>.apk
+```
+
+`<version>` is `ApplicationDisplayVersion`, `<buildCode>` is the APK `versionCode` (a build
+timestamp), and the copy is done by `publish-artifact.cmd`. `Artifacts/` is gitignored.
 
 ## 6. Install on Device
 
@@ -233,7 +264,7 @@ Note: uninstalling removes any installed SMAPI zip and mods from the app's data 
 
 ### .NET 9 Upgrade
 
-The game (Stardew Valley 1.6.15+) is built against .NET 9. The loader must also target .NET 9 to reference the game DLLs.
+The game builds this loader targets are built against .NET 9. The loader must also target .NET 9 to reference the game DLLs.
 
 **Files changed:**
 
@@ -282,18 +313,21 @@ The old Harmony 2.3.4 (fat ILRepack'd DLL with embedded MonoMod and Mono.Cecil) 
 
 ### Assembly Store v2 Format Support
 
-Stardew Valley 1.6.15+ uses .NET Android's v2 assembly store format. Assemblies are no longer stored as `assemblies/*.blob` files inside the APK. Instead, they are wrapped in ELF binaries at `lib/{arch}/libassemblies.{arch}.blob.so`.
+Recent Stardew Valley Android builds use .NET Android's v2 assembly store format. Assemblies are no longer stored as `assemblies/*.blob` files inside the APK. Instead, they are wrapped in ELF binaries at `lib/{arch}/libassemblies.{arch}.blob.so`.
 
 #### V2 data layout
 
 ```
 payload section:
-  [0x000] Header (20 bytes): magic + version + local_count + global_count + index_byte_size
-  [0x014] Hash index (global_count * 12 bytes)
-  [0x62C] Local entries (local_count * 28 bytes)
-  [0xD48] Name table (length-prefixed UTF-8 strings)
-  [0x14EA] XALZ compressed assembly data
+  [0x000]                    Header (20 bytes): magic + version + local_count + global_count + index_byte_size
+  [0x014]                    Hash index (global_count * 12 bytes)
+  [0x014 + global_count*12]  Local entries (local_count * 28 bytes)
+  [ ... ]                    Name table (length-prefixed UTF-8 strings)
+  [ ... ]                    XALZ compressed assembly data
 ```
+
+Offsets after the header depend on the counts in that APK; the concrete byte offsets shown in older
+revisions of this doc came from one sample APK and are not constants.
 
 #### Format differences (v1 vs v2)
 
@@ -338,7 +372,7 @@ The Play Store version of Stardew Valley uses split APKs:
 - `split_config.arm64_v8a.apk` — native libs and .NET assembly blob
 - `split_content.apk` — game assets (Content/)
 
-**`Launcher/Tool/StardewApkTool.cs`**
+**`Launcher/Tool/GameApkTool.cs`**
 - Added `Arm64ApkPath` property — locates the arm64 split APK via `SplitSourceDirs`
 
 **`Launcher/Game/GameAssemblyManager.cs`**
@@ -347,7 +381,7 @@ The Play Store version of Stardew Valley uses split APKs:
 ### Minor Fixes
 
 **`Launcher/Launcher.csproj`**
-- `RestoreDotnetTools` target — `IgnoreExitCode="true"` to avoid build failure when `dotnet tool restore` fails
+- `RestoreDotnetTools` target — runs `dotnet tool restore` before Restore, skipped when `Configuration` is `Dev`
 
 ---
 
@@ -375,8 +409,28 @@ The Harmony/MonoMod libraries are not .NET 9 compatible. Replace `SharedLibs/` w
 
 ### `dotnet tool restore` fails during build
 
-This is non-fatal with `IgnoreExitCode="true"`. The tool restore is for development tooling and not required for the build.
+The `RestoreDotnetTools` target runs `dotnet tool restore` only for non-Dev configurations. The tool
+restore is for development tooling and is not required for the build; a failure surfaces as a build
+error only outside `Dev`.
 
 ### `ArgumentOutOfRangeException` during assembly cloning
 
 The v2 assembly store format reads data in a different order than v1 (hash index before local entries). Ensure the `AssemblyStoreReader` uses the correct read order for v2.
+
+### App aborts on launch: `mono_runtime_class_init_full` / `FileNotFoundException: System.Private.CoreLib`
+
+The APK was built with `AndroidEnableAssemblyCompression=False`. Keep both assembly-store properties
+at their SDK default `True` (see "Assembly store settings" above).
+
+### Game crashes at startup after a .NET SDK update
+
+The custom `libmonosgen-2.0.so` was copied into the wrong runtime pack. It must go into
+`Microsoft.NETCore.App.Runtime.Mono.android-arm64/9.0.14` only — an SDK update that installs a newer
+9.0.x or 10.x pack means the custom native library is no longer the one being packaged. Restore
+`9.0.14` (see step 2) or rebuild the custom runtime for the new pack.
+
+### Mods load but log `Broken code in ... (no such method)`
+
+The APK was built with `AndroidUseAssemblyStore=False`, so the launcher's DLLs were never extracted
+into `Stardew Assemblies` and SMAPI can't resolve BCL references. Rebuild with the default `True` and
+launch once so `GameCloner` re-extracts the assemblies (it re-runs when the launcher build code changes).

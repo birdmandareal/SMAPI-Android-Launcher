@@ -6,8 +6,8 @@ namespace Launcher.UI;
 
 public class ModInfo
 {
-    public string NameUIText = "Unknow";
-    public string VersionUIText = "Unknow";
+    public string NameUIText = "Unknown";
+    public string VersionUIText = "Unknown";
 
     public readonly string modName = "unknow";
     public readonly string modVersion = "unknow";
@@ -61,7 +61,7 @@ public class ModInfo
             var newPath = Path.Combine(parent, newName);
 
             if (Directory.Exists(newPath))
-                throw new IOException($"Target already exists: {newPath}");
+                throw new IOException(string.Format("Target already exists: {0}", newPath));
 
             Directory.Move(oldPath, newPath);
 
@@ -117,7 +117,7 @@ public class ModInfo
             this.modVersion = manifest["Version"]?.ToString();
 
             this.NameUIText = modName;
-            this.VersionUIText = $"Version: {modVersion}";
+            this.VersionUIText = string.Format("Version: {0}", modVersion);
         }
         catch (Exception ex)
         {
@@ -125,7 +125,7 @@ public class ModInfo
         }
 
         this.NameUIText = modName;
-        this.VersionUIText = $"Version: {modVersion}";
+        this.VersionUIText = string.Format("Version: {0}", modVersion);
     }
 
 }

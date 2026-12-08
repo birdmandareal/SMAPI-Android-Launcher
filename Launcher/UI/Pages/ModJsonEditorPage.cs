@@ -17,9 +17,9 @@ namespace Launcher.UI.Pages;
 
 /// <summary>
 /// หน้าจัดการ JSON ในโฟลเดอร์ mod: list ไฟล์ → editor (ฟอร์ม หรือ Raw) → save กลับไฟล์เดิม
-/// ใช้เป็น sub-page ของแท็บ Mods (ดู LauncherActivity.ShowModConfig)
+/// ใช้เป็น sub-page ของแท็บ Mods (ดู LauncherActivity.ShowModJsonEditor)
 /// </summary>
-internal sealed class ModConfigPage : LinearLayout
+internal sealed class ModJsonEditorPage : LinearLayout
 {
     private readonly Context _context;
     private readonly PageHeader _header;
@@ -37,7 +37,7 @@ internal sealed class ModConfigPage : LinearLayout
     // เปิดไฟล์ตรง ๆ ด้วย path (ไม่ผ่าน list) — ใช้โดย McpDebugReceiver
     private bool _direct;
 
-    public ModConfigPage(Context context) : base(context)
+    public ModJsonEditorPage(Context context) : base(context)
     {
         _context = context;
         Orientation = Orientation.Vertical;
@@ -129,7 +129,7 @@ internal sealed class ModConfigPage : LinearLayout
         _tree = null;
         _raw = null;
 
-        _header.Title.Text = "Config · " + _mod.NameUIText;
+        _header.Title.Text = "JSON Files · " + _mod.NameUIText;
         _header.Actions.RemoveAllViews();
 
         var body = CreateBody(out var scroll);
@@ -437,7 +437,7 @@ internal sealed class ModConfigPage : LinearLayout
         new MaterialAlertDialogBuilder(_context)
             .SetTitle(title)
             .SetMessage(message)
-            .SetPositiveButton("OK", (s, e) => { })
+            .SetPositiveButton(L10nTool.T("OK"), (s, e) => { })
             .Show();
     }
 
@@ -447,7 +447,7 @@ internal sealed class ModConfigPage : LinearLayout
             .SetTitle("Discard changes?")
             .SetMessage("This file has unsaved changes.")
             .SetPositiveButton("Discard", (s, e) => onDiscard())
-            .SetNegativeButton("Cancel", (s, e) => { })
+            .SetNegativeButton(L10nTool.T("Cancel"), (s, e) => { })
             .Show();
     }
 

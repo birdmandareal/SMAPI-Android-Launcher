@@ -29,7 +29,7 @@ internal sealed class SaveManagerPage : LinearLayout
             ViewGroup.LayoutParams.MatchParent,
             ViewGroup.LayoutParams.MatchParent);
 
-        var header = new PageHeader(context, "Saves");
+        var header = new PageHeader(context, L10nTool.T("Saves"));
         header.Actions.AddView(CreateImportButton(context));
         AddView(header, new LayoutParams(
             ViewGroup.LayoutParams.MatchParent,
@@ -210,7 +210,7 @@ internal sealed class SaveManagerPage : LinearLayout
 
         var export = new TextView(context)
         {
-            Text = "Export",
+            Text = L10nTool.T("Export"),
             Gravity = GravityFlags.Center,
             Clickable = true,
             Focusable = true
@@ -401,7 +401,8 @@ internal sealed class SaveManagerPage : LinearLayout
     static string FormatPlayTime(long milliseconds)
     {
         var time = TimeSpan.FromMilliseconds(milliseconds);
-        return $"{(long)time.TotalDays}d {time.Hours}h {time.Minutes}m {time.Seconds}s";
+        return string.Format("{0}d {1}h {2}m {3}s",
+            (long)time.TotalDays, time.Hours, time.Minutes, time.Seconds);
     }
 
     static LinearLayout CreateEmptyView(Context context)

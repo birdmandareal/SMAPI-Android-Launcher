@@ -26,7 +26,7 @@ public class HomePage : LinearLayout
             ViewGroup.LayoutParams.MatchParent,
             ViewGroup.LayoutParams.MatchParent);
 
-        string headerTitle = "Home";
+        string headerTitle = L10nTool.T("Home");
         if (ApkTool.IsDebugMode) headerTitle += " (Debug Mode)";
         AddView(new PageHeader(context, headerTitle), new LayoutParams(
             ViewGroup.LayoutParams.MatchParent,
@@ -71,9 +71,9 @@ public class HomePage : LinearLayout
             case PlayGameState.GameNotInstalled:
                 return "Get Stardew Valley";
             case PlayGameState.GameInstalledButNotSupport:
-                return "Please Update Game";
+                return L10nTool.T("Please Update Game");
             case PlayGameState.GameInstalled:
-                return "Play Game";
+                return L10nTool.T("Play Game");
             default:
                 throw new ArgumentOutOfRangeException();
         }

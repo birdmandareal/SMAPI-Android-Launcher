@@ -256,7 +256,7 @@ public class SMAPIActivity : AndroidGameActivity
             "fr" => "D'accord",
             "hu" => "rendben",
             "it" => "ok",
-            "zh" => "好",
+            "zh" => "确定",
             _ => "OK",
         };
     }
@@ -335,7 +335,7 @@ public class SMAPIActivity : AndroidGameActivity
             if (File.Exists(smapiFilePath) == false)
             {
                 Console.WriteLine("error StardewModdingAPI.dll file not found");
-                exOut = new Exception($"Error file: {smapiFilePath} not found");
+                exOut = new Exception(string.Format("Error file: {0} not found", smapiFilePath));
             }
 
             var smapi = Assembly.LoadFrom(smapiFilePath);
