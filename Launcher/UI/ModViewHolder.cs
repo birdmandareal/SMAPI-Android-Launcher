@@ -20,21 +20,28 @@ internal class ModViewHolder : RecyclerView.ViewHolder
     private readonly View _content;
     private readonly TextView _name;
     private readonly TextView _detail;
+    private readonly TextView _update;
     private readonly SwitchCompat _toggle;
     private readonly Action<ModInfo, View> _onClicked;
     private readonly Action<ModInfo> _onToggled;
     private ModInfo? _mod;
 
     private ModViewHolder(View root, View content, TextView name, TextView detail,
-                          SwitchCompat toggle, Action<ModInfo, View> onClicked,
+                          TextView update, SwitchCompat toggle, Action<ModInfo, View> onClicked,
                           Action<ModInfo> onToggled) : base(root)
     {
         _content = content;
         _name = name;
         _detail = detail;
+        _update = update;
         _toggle = toggle;
         _onClicked = onClicked;
         _onToggled = onToggled;
+
+        update.Click += (s, e) =>
+        {
+            if (_mod != null) Launcher.Tool.ModUpdateTool.OpenDownloadPage(root.Context, _mod);
+        };
 
         root.Click += (s, e) =>
         {
@@ -99,6 +106,28 @@ internal class ModViewHolder : RecyclerView.ViewHolder
         column.AddView(name);
         column.AddView(detail);
 
+        // Update pill: shown when ModUpdateTool found a newer version, tap opens the download page
+        var update = new TextView(context)
+        {
+            Gravity = GravityFlags.Center,
+            Clickable = true,
+            Focusable = true,
+            Visibility = ViewStates.Gone
+        };
+        update.SetTextSize(ComplexUnitType.Sp, 12);
+        update.SetTextColor(Color.White);
+        update.SetTypeface(LauncherTheme.TitleTypeface, TypefaceStyle.Normal);
+        update.SetSingleLine(true);
+        update.SetMinHeight(UI.Dp(context, 32));
+        update.SetPadding(UI.Dp(context, 10), UI.Dp(context, 4), UI.Dp(context, 10), UI.Dp(context, 4));
+        update.Background = UI.CreateRippleDrawable(
+            context, LauncherTheme.UpdateButtonHex, LauncherTheme.ChipRadiusDp);
+        update.LayoutParameters = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent,
+            ViewGroup.LayoutParams.WrapContent)
+        { LeftMargin = UI.Dp(context, 8) };
+        row.AddView(update);
+
         var toggle = new SwitchCompat(context);
         toggle.ThumbTintList = TintStates(LauncherTheme.AccentHex, LauncherTheme.TextSecondaryHex);
         toggle.TrackTintList = TintStates(LauncherTheme.StatusOkBackgroundHex,
@@ -109,7 +138,7 @@ internal class ModViewHolder : RecyclerView.ViewHolder
         { LeftMargin = UI.Dp(context, 8) };
         row.AddView(toggle);
 
-        return new ModViewHolder(card, column, name, detail, toggle, onClicked, onToggled);
+        return new ModViewHolder(card, column, name, detail, update, toggle, onClicked, onToggled);
     }
 
     static ColorStateList TintStates(string checkedHex, string normalHex) =>
@@ -129,6 +158,9 @@ internal class ModViewHolder : RecyclerView.ViewHolder
             LauncherTheme.Parse(LauncherTheme.CardBackgroundHex));
         _name.Text = mod.NameUIText;
         _detail.Text = $"{mod.VersionUIText} · {mod.SizeUIText} · {mod.DateUIText}";
+        _update.Visibility = mod.HasUpdate ? ViewStates.Visible : ViewStates.Gone;
+        _update.Text = mod.HasUpdate ? $"↑ {mod.UpdateVersion}" : "";
+        _update.ContentDescription = mod.HasUpdate ? $"Download {mod.NameUIText} {mod.UpdateVersion}" : null;
         _toggle.ContentDescription = $"Toggle {mod.NameUIText}";
 
         // ต้อง dim ที่ content ข้างใน ไม่ใช่ ItemView เพราะ DefaultItemAnimator

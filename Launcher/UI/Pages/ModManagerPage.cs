@@ -43,6 +43,7 @@ internal sealed class ModManagerPage : LinearLayout
     private readonly TextView _emptyHint;
     private readonly TextView _sortButton;
     private readonly TextView _installButton;
+    private readonly TextView _updatesButton;
     private readonly RecyclerView _list;
     private readonly RecyclerScrollBar _scrollBar;
     private readonly PagerBar _pager;
@@ -70,7 +71,9 @@ internal sealed class ModManagerPage : LinearLayout
         var pageHeader = new PageHeader(context, L10nTool.T("Mods"));
         _installButton = CreateInstallButton(context);
         _sortButton = CreateSortButton(context);
+        _updatesButton = CreateUpdatesButton(context);
         pageHeader.Actions.AddView(_installButton);
+        pageHeader.Actions.AddView(_updatesButton);
         pageHeader.Actions.AddView(_sortButton);
 
         AddView(pageHeader, new LayoutParams(
@@ -329,6 +332,104 @@ internal sealed class ModManagerPage : LinearLayout
         return button;
     }
 
+    private TextView CreateUpdatesButton(Context context)
+    {
+        var button = CreateSortButton(context);
+        button.Click -= SortButton_Click;
+        button.Text = "Updates";
+        button.ContentDescription = "Check mods for updates";
+        button.LayoutParameters = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent,
+            ViewGroup.LayoutParams.WrapContent)
+        { RightMargin = UI.Dp(context, 8) };
+        button.Click += (s, e) => CheckForUpdates(userInitiated: true);
+        return button;
+    }
+
+    // ===== Mod updates =====
+
+    int UpdateCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var mod in _mods)
+            {
+                if (mod.HasUpdate)
+                    count++;
+            }
+            return count;
+        }
+    }
+
+    void UpdateUpdatesButton()
+    {
+        int count = UpdateCount;
+        _updatesButton.Text = ModUpdateTool.IsChecking
+            ? "Checking…"
+            : count > 0 ? $"Updates ({count})" : "Updates";
+        _updatesButton.SetTextColor(LauncherTheme.Parse(count > 0
+            ? LauncherTheme.UpdateButtonHex
+            : LauncherTheme.HeaderTextHex));
+    }
+
+    /// <summary>
+    /// Asks the SMAPI API for newer versions. The automatic check (on refresh, at most every few hours)
+    /// stays silent; the button shows the result and lists the mods that have updates.
+    /// </summary>
+    async void CheckForUpdates(bool userInitiated)
+    {
+        if (userInitiated is false && (ModUpdateTool.IsChecking || ModUpdateTool.IsAutoCheckDue is false))
+            return;
+        if (_mods.Count == 0)
+        {
+            if (userInitiated)
+                ToastNotifyTool.Notify("No mods installed.", ToastLength.Short);
+            return;
+        }
+
+        var task = ModUpdateTool.CheckAsync(_mods);
+        UpdateUpdatesButton();
+        try
+        {
+            await task;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Mod update check failed: " + ex);
+            if (userInitiated)
+                ToastNotifyTool.Notify("Couldn't check for updates: " + ex.Message, ToastLength.Long);
+            UpdateUpdatesButton();
+            return;
+        }
+
+        ModUpdateTool.ApplyCache(_mods);
+        RefreshView(scrollToTop: false);
+        UpdateUpdatesButton();
+
+        if (userInitiated)
+            ShowUpdatesDialog();
+    }
+
+    void ShowUpdatesDialog()
+    {
+        var updates = _mods.FindAll(m => m.HasUpdate);
+        if (updates.Count == 0)
+        {
+            ToastNotifyTool.Notify("All mods are up to date.", ToastLength.Short);
+            return;
+        }
+
+        updates.Sort((a, b) => string.Compare(a.NameUIText, b.NameUIText, StringComparison.OrdinalIgnoreCase));
+        var lines = updates.ConvertAll(m => $"{m.NameUIText}\n{m.modVersion} → {m.UpdateVersion}").ToArray();
+
+        new MaterialAlertDialogBuilder(_context)
+            .SetTitle(updates.Count == 1 ? "1 mod update" : $"{updates.Count} mod updates")
+            .SetItems(lines, (s, e) => ModUpdateTool.OpenDownloadPage(_context, updates[e.Which]))
+            .SetNegativeButton(L10nTool.T("Close"), (s, e) => { })
+            .Show();
+    }
+
     void SortButton_Click(object sender, EventArgs e)
     {
         var popup = new Android.Widget.PopupMenu(_context, _sortButton);
@@ -559,12 +660,16 @@ internal sealed class ModManagerPage : LinearLayout
             ErrorDialogTool.Show(ex);
         }
 
+        ModUpdateTool.ApplyCache(_mods);
+
         //refresh
         ApplyList();
         UpdateFilterChips();
+        UpdateUpdatesButton();
         RestoreScroll(savedPage, savedPosition, savedOffset);
         Console.WriteLine($"Refresh Mods done: {_mods.Count} mods in {sw.ElapsedMilliseconds} ms");
         RecomputeModSizes();
+        CheckForUpdates(userInitiated: false);
     }
 
     /// <summary>คืนหน้าและตำแหน่ง scroll ที่กำลังดูอยู่ก่อน refresh</summary>
@@ -613,7 +718,15 @@ internal sealed class ModManagerPage : LinearLayout
     {
         SetModHighlight(anchor, true);
 
-        new AnchoredMenu(_context)
+        var menu = new AnchoredMenu(_context);
+        if (mod.HasUpdate)
+        {
+            menu.AddItem(Resource.Drawable.ic_refresh, $"Download update {mod.UpdateVersion}",
+                    LauncherTheme.UpdateButtonHex, () => ModUpdateTool.OpenDownloadPage(_context, mod))
+                .AddDivider();
+        }
+
+        menu
             .AddItem(Resource.Drawable.ic_folder, "Open Folder", null, () => OpenModFolder(mod))
             .AddItem(Resource.Drawable.ic_code, "Edit manifest.json", null,
                 () => (_context as LauncherActivity)?.ShowJsonFileEditor(mod.ManifestPath))

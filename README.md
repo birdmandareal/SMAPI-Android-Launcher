@@ -40,6 +40,8 @@ An Android SMAPI launcher where you can **select a Stardew Valley APK** instead 
 - 🔗 **"Open with":** open an APK *or a SMAPI mod `.zip`* from your file manager (or share it) and choose the launcher.
   APKs go to the APK manager, mod zips are installed straight into the Mods folder.
 - 🔔 **Update notice:** the launcher tells you when a new release of this fork is on GitHub.
+- ⬆️ **Mod update checker:** the Mods tab checks your mods' `UpdateKeys` through SMAPI's update service
+  (Nexus, GitHub, ModDrop, CurseForge), badges mods that have a newer version and opens their download page.
 - ⏳ **Import progress:** a progress bar while large APKs are copied.
 - 🧹 **Clean game files:** switching APKs re-extracts the game files from scratch, so nothing stale is left behind.
 - 🤝 **Installs alongside the original:** its own package name, so you can keep the official launcher too.

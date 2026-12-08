@@ -1,6 +1,7 @@
 ﻿using Newtonsoft.Json.Linq;
 using System;
 using System.IO;
+using System.Linq;
 
 namespace Launcher.UI;
 
@@ -11,6 +12,14 @@ public class ModInfo
 
     public readonly string modName = "unknow";
     public readonly string modVersion = "unknow";
+    public string UniqueID { get; private set; }
+    public string[] UpdateKeys { get; private set; } = Array.Empty<string>();
+
+    /// <summary>Newer version found by ModUpdateTool, or null.</summary>
+    public string UpdateVersion { get; set; }
+    public string UpdateUrl { get; set; }
+    public bool HasUpdate => !string.IsNullOrEmpty(UpdateVersion);
+
     public string ModFolderPath => modFolderPath;
     public string ManifestPath => modManifestPath;
 
@@ -115,6 +124,9 @@ public class ModInfo
 
             this.modName = manifest["Name"]?.ToString();
             this.modVersion = manifest["Version"]?.ToString();
+            this.UniqueID = manifest["UniqueID"]?.ToString();
+            if (manifest["UpdateKeys"] is JArray updateKeys)
+                this.UpdateKeys = updateKeys.Select(key => key?.ToString()).Where(key => !string.IsNullOrWhiteSpace(key)).ToArray();
 
             this.NameUIText = modName;
             this.VersionUIText = string.Format("Version: {0}", modVersion);
